@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Across Time &amp; Space</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #060b12; color: #e6eef5; overflow: hidden;
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
+  #view { position: fixed; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+  #title { position: fixed; left: 20px; top: 16px; pointer-events: none; }
+  #title h1 { margin: 0; font-size: 20px; letter-spacing: .02em; }
+  #title p { margin: 4px 0 0; font-size: 13px; color: #9fb3c4; }
+  #status { position: fixed; left: 20px; bottom: 16px; font-size: 13px; color: #9fb3c4; pointer-events: none; }
+  /* 장소 이름표: 3D 위치를 화면 좌표로 바꿔서 매 프레임 옮깁니다 */
+  .label { position: fixed; left: 0; top: 0; padding: 2px 8px; border-radius: 10px; font-size: 12px;
+    background: rgba(6, 11, 18, .75); border: 1px solid #3d5568; white-space: nowrap; pointer-events: none;
+    will-change: transform; }
+  .label.near { border-color: #ffd24a; color: #ffd24a; }
+  #arrive { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); padding: 14px 22px;
+    border-radius: 12px; background: rgba(6, 11, 18, .88); border: 1px solid #ffd24a; text-align: center; }
+  #arrive b { display: block; font-size: 20px; color: #ffd24a; }
+  #arrive span { font-size: 13px; color: #9fb3c4; }
+  #arrive button, #placeBar button { font: inherit; font-size: 13px; margin-top: 10px; padding: 6px 14px;
+    border-radius: 8px; border: 1px solid #ffd24a; background: transparent; color: #ffd24a; cursor: pointer; }
+  #placeBar { position: fixed; left: 20px; top: 16px; display: flex; gap: 12px; align-items: center;
+    padding: 8px 12px; border-radius: 12px; background: rgba(6, 11, 18, .8); font-size: 13px; }
+  #placeBar button { margin: 0; }
+  #placeBar b { font-size: 15px; }
+  #placeInfo { color: #9fb3c4; }
+  [hidden] { display: none !important; }
+</style>
+
+<!-- 라이브러리 버전은 기존 샌프란 페이지와 똑같이 고정합니다 (three 0.180.0, Spark 2.1.0) -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+    "@sparkjsdev/spark": "https://cdn.jsdelivr.net/npm/@sparkjsdev/spark@2.1.0/dist/spark.module.js"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="title">
+  <h1>Across Time &amp; Space</h1>
+  <p>비행기를 마우스로 잡아 끌어 보세요. 빈 곳을 끌면 지구본이 돌아갑니다.</p>
+</div>
+
+<div id="labels"></div>
+
+<div id="arrive" hidden>
+  <b id="arriveName"></b>
+  <span id="arriveText"></span>
+  <button id="reopenBtn" type="button" hidden>장면 다시 열기</button>
+</div>
+
+<!-- 장소 장면이 열렸을 때만 보이는 것들 -->
+<div id="placeBar" hidden>
+  <button id="backBtn" type="button">← 지구본으로</button>
+  <b id="placeName"></b>
+  <span id="placeInfo"></span>
+</div>
+
+<div id="status"></div>
+
+<script type="module" src="./js/globe.js"></script>
+</body>
+</html>

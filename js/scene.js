@@ -1,0 +1,174 @@
+// 장소 장면(3DGS) 열기와 닫기
+// 지구본과 같은 화면(렌더러)을 쓰고, 그릴 대상만 바꿉니다.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
+import { loadCableCar } from './cablecar.js';
+
+// 장소별 설정. 카메라 값은 화면을 보며 맞추는 숫자입니다.
+const PLACE_SCENES = {
+  sf: {
+    splat: './assets/sf.spz',
+    parts: 2,                            // 90MB 조각 수 (tools/split_assets.py가 만든 개수)
+    cameraPosition: [4.2, 3.6, 5.0],     // 기존 샌프란 페이지와 같은 시점
+    cameraTarget: [-0.85, 0.9, 1.65],
+    flipUpsideDown: true,                // 이 파일은 위아래가 뒤집혀 저장돼 있어서 돌려 세웁니다
+    cableCar: './assets/cablecar.glb',
+  },
+  sasaek: {
+    splat: './assets/sasaek.spz',
+    parts: 3,
+    cameraPosition: [0, 1.5, 4],         // 임시 값. 직접 보고 맞춰야 합니다
+    cameraTarget: [0, 1, 0],
+    flipUpsideDown: false,               // 이 파일은 이미 바로 서 있습니다 (돌리면 거꾸로 보임)
+  },
+  // virginia: 아직 스캔 파일이 없습니다
+};
+
+// GitHub는 100MB가 넘는 파일을 받지 않아서, 큰 스캔 파일은 90MB 조각으로 올려 두었습니다.
+// 조각을 모두 받아 순서대로 이어 붙이면 원래 파일과 똑같은 바이트가 됩니다.
+async function downloadInParts(baseUrl, parts, onProgress) {
+  let finished = 0;
+  const buffers = await Promise.all(
+    Array.from({ length: parts }, async (_, index) => {
+      const response = await fetch(`${baseUrl}.part${index}`);
+      if (!response.ok) throw new Error(`조각 ${index}을 받지 못했습니다 (${response.status})`);
+      const buffer = new Uint8Array(await response.arrayBuffer());
+      onProgress(++finished, parts);
+      return buffer;
+    })
+  );
+  const total = buffers.reduce((sum, buffer) => sum + buffer.length, 0);
+  const whole = new Uint8Array(total);
+  let offset = 0;
+  for (const buffer of buffers) { whole.set(buffer, offset); offset += buffer.length; }
+  return whole;
+}
+
+export function createPlaceScenes(renderer, canvas) {
+  const scene = new THREE.Scene();
+  // 마지막 숫자(far)는 "이 거리보다 먼 것은 그리지 않는다"는 한계입니다.
+  // 200이면 먼 배경이 잘려서, 멀리까지 보이도록 크게 잡았습니다.
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 5000);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.enabled = false;                       // 장면이 열렸을 때만 켭니다
+
+  scene.add(new SparkRenderer({ renderer }));     // 스플랫은 이 한 줄이 그립니다
+  scene.add(new THREE.AmbientLight(0xffffff, 0.9));   // 스플랫은 조명이 필요 없지만 GLB는 필요합니다
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(2, 4, 3);
+  scene.add(sun);
+
+  // ── 키보드로 걸어 다니기 (W/A/S/D, Q·E는 아래·위, Shift는 빠르게) ──
+  // event.code는 "자판의 어느 자리인가"를 알려 줘서, 한글 입력 상태여도 똑같이 동작합니다.
+  const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight'];
+  const pressed = new Set();
+  window.addEventListener('keydown', event => {
+    if (!openId || !MOVE_KEYS.includes(event.code)) return;
+    if (event.target instanceof HTMLInputElement) return;      // 글자를 입력하는 중이면 무시
+    pressed.add(event.code);
+    event.preventDefault();
+  });
+  window.addEventListener('keyup', event => pressed.delete(event.code));
+  window.addEventListener('blur', () => pressed.clear());     // 창을 떠나면 키가 눌린 채로 남지 않게
+
+  const forward = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0);
+  let moveSpeed = 2;        // 1초에 움직이는 거리
+
+  function walk(dt) {
+    if (pressed.size === 0) return;
+    camera.getWorldDirection(forward);            // 카메라가 보는 방향
+    forward.y = 0;                                // 위아래 성분을 빼서 땅과 나란하게
+    if (forward.lengthSq() < 1e-6) return;        // 정확히 위나 아래를 볼 때는 방향을 알 수 없음
+    forward.normalize();
+    right.crossVectors(forward, UP);              // 앞 × 위 = 오른쪽
+    move.set(0, 0, 0);
+    if (pressed.has('KeyW')) move.add(forward);
+    if (pressed.has('KeyS')) move.sub(forward);
+    if (pressed.has('KeyD')) move.add(right);
+    if (pressed.has('KeyA')) move.sub(right);
+    if (pressed.has('KeyE')) move.add(UP);
+    if (pressed.has('KeyQ')) move.sub(UP);
+    if (move.lengthSq() === 0) return;
+    const fast = pressed.has('ShiftLeft') || pressed.has('ShiftRight');
+    move.normalize().multiplyScalar(moveSpeed * (fast ? 3 : 1) * dt);
+    camera.position.add(move);                    // 카메라와
+    controls.target.add(move);                    // 바라보는 점을 함께 옮겨야 시선이 그대로 유지됩니다
+  }
+
+  let openId = null;        // 지금 열려 있는 장소 id
+  let splat = null;         // 지금 장면의 스플랫
+  let extras = [];          // 케이블카처럼 함께 올린 물체들
+  let openToken = 0;        // 불러오는 도중 닫았을 때, 늦게 도착한 결과를 버리기 위한 번호
+
+  function has(id) { return id in PLACE_SCENES; }
+
+  // 장면 열기. onProgress(글자)로 진행 상황을 알려 주고, 끝나면 걸린 시간(초)을 돌려줍니다.
+  async function open(id, onProgress = () => {}) {
+    const config = PLACE_SCENES[id];
+    if (!config) throw new Error('아직 준비되지 않은 장소입니다: ' + id);
+    close();
+    const token = ++openToken;
+    openId = id;
+    const startedAt = performance.now();
+
+    moveSpeed = config.moveSpeed ?? 2;
+    pressed.clear();
+    camera.position.set(...config.cameraPosition);
+    controls.target.set(...config.cameraTarget);
+    controls.enabled = true;
+    controls.update();
+
+    onProgress('배경 내려받는 중…');
+    const fileBytes = await downloadInParts(config.splat, config.parts,
+      (done, total) => onProgress(`배경 내려받는 중 (조각 ${done}/${total})`));
+    if (token !== openToken) return null;         // 받는 사이에 닫았으면 그만둡니다
+    onProgress('배경 압축 풀고 준비하는 중…');
+    const mesh = new SplatMesh({ fileBytes, fileName: config.splat });
+    // 스캔 파일 중에는 Y축이 아래를 향하는 것이 있습니다 → X축으로 180° 돌려 바로 세웁니다
+    if (config.flipUpsideDown) mesh.quaternion.set(1, 0, 0, 0);
+    splat = mesh;
+    scene.add(mesh);
+
+    const jobs = [mesh.initialized];
+    if (config.cableCar) {
+      jobs.push(loadCableCar(config.cableCar).then(car => {
+        if (token !== openToken) return;          // 그 사이에 닫았으면 버립니다
+        extras.push(car);
+        scene.add(car);
+      }));
+    }
+    await Promise.all(jobs);
+    if (token !== openToken) return null;
+    return (performance.now() - startedAt) / 1000;
+  }
+
+  // 장면 닫기: 화면에서 빼고 메모리도 돌려줍니다
+  function close() {
+    openToken++;
+    if (splat) { scene.remove(splat); splat.dispose?.(); splat = null; }
+    for (const object of extras) scene.remove(object);
+    extras = [];
+    controls.enabled = false;
+    openId = null;
+  }
+
+  function resize(width, height) {
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+  }
+
+  function render(dt = 0) {
+    walk(dt);
+    controls.update();
+    renderer.render(scene, camera);
+  }
+
+  return {
+    has, open, close, resize, render,
+    get openId() { return openId; },
+    camera, controls,                              // 시점을 맞출 때 콘솔에서 들여다보려고 열어 둡니다
+  };
+}
