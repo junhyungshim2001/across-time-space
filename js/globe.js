@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createPlaceScenes } from './scene.js';
+import { cableCars } from './cablecar.js';
+import { setupCableCarPanel } from './mqtt.js';
 
 // ───────── 1. 설정값 (숫자를 바꾸며 실험하는 곳) ─────────
 const EARTH_RADIUS = 1;          // 지구 반지름. 모든 크기의 기준
@@ -228,6 +230,8 @@ const placeInfo = document.getElementById('placeInfo');
 const loadBar = document.getElementById('loadBar');
 const loadFill = document.getElementById('loadFill');
 const speedBox = document.getElementById('speedBox');
+const sfPanel = document.getElementById('sfPanel');
+const carPanel = setupCableCarPanel(cableCars);      // 샌프란 케이블카 조종 연결 화면
 const speedValue = document.getElementById('speedValue');
 
 // 이동 속도 단계. 버튼을 누를 때마다 한 칸씩 옮깁니다.
@@ -258,6 +262,7 @@ async function openPlace(place) {
   for (const element of globeUi) element.hidden = true;
   placeBar.hidden = false;
   speedBox.hidden = false;
+  sfPanel.hidden = place.id !== 'sf';                // 조종 연결 화면은 샌프란에서만 보입니다
   loadBar.hidden = false;
   loadFill.style.width = '0%';
   placeName.textContent = place.name;
@@ -284,6 +289,8 @@ function backToGlobe() {
   places.close();
   placeBar.hidden = true;
   speedBox.hidden = true;
+  sfPanel.hidden = true;
+  carPanel.stopSimulation();
   loadBar.hidden = true;
   for (const element of globeUi) element.hidden = false;
   controls.enabled = true;
@@ -368,12 +375,13 @@ function updateLabels() {
 }
 
 function frame(now) {
-  const dt = Math.min(0.1, (now - lastTime) / 1000);   // 지난 프레임부터 흐른 시간(초)
+  const realElapsed = Math.max(0, (now - lastTime) / 1000);   // 실제로 흐른 시간(초)
+  const dt = Math.min(0.1, realElapsed);   // 계산에 쓰는 시간. 탭을 떠났다 돌아올 때 크게 튀지 않도록 0.1초로 자릅니다
   lastTime = now;
 
   // 장소 장면이 열려 있으면 그 장면만 그리고, 지구본 쪽 계산은 쉽니다
   if (places.openId) {
-    places.render(dt);
+    places.render(dt, realElapsed);
     fpsFrames++;
     if (now - fpsSince >= 1000) {
       const fps = fpsFrames * 1000 / (now - fpsSince);
@@ -407,7 +415,7 @@ requestAnimationFrame(frame);
 
 // 브라우저 콘솔에서 시험할 수 있게 열어 둡니다. 예: __globe.flyTo('sf')
 window.__globe = {
-  PLACES, places, plane,
+  PLACES, places, plane, cableCars,
   flyTo(id) {
     const place = PLACES.find(p => p.id === id);
     if (place) targetDirection.copy(place.direction);

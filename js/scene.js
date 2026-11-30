@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
-import { loadCableCar } from './cablecar.js';
+import { cableCars } from './cablecar.js';
 
 // 장소별 설정. 카메라 값은 화면을 보며 맞추는 숫자입니다.
 const PLACE_SCENES = {
@@ -20,8 +20,8 @@ const PLACE_SCENES = {
     splat: './assets/sasaek.spz',
     parts: 3,
     bytes: 196292295,
-    cameraPosition: [0, 1.5, 4],         // 임시 값. 직접 보고 맞춰야 합니다
-    cameraTarget: [0, 1, 0],
+    cameraPosition: [12.3, 5.0, 44.5],   // "We ♥ KHU" 문구 바로 앞에서 본관을 바라보는 구도
+    cameraTarget: [5.7, 0, 24.6],
     flipUpsideDown: false,               // 이 파일은 이미 바로 서 있습니다 (돌리면 거꾸로 보임)
   },
   // virginia: 아직 스캔 파일이 없습니다
@@ -116,6 +116,7 @@ export function createPlaceScenes(renderer, canvas) {
   let openId = null;        // 지금 열려 있는 장소 id
   let splat = null;         // 지금 장면의 스플랫
   let extras = [];          // 케이블카처럼 함께 올린 물체들
+  let hasCableCars = false; // 지금 장면에 케이블카가 있는가
   let openToken = 0;        // 불러오는 도중 닫았을 때, 늦게 도착한 결과를 버리기 위한 번호
 
   function has(id) { return id in PLACE_SCENES; }
@@ -150,10 +151,12 @@ export function createPlaceScenes(renderer, canvas) {
 
     const jobs = [mesh.initialized];
     if (config.cableCar) {
-      jobs.push(loadCableCar(config.cableCar).then(car => {
+      // 케이블카 2대 묶음. 한 번 불러오면 다음에 들어올 때는 바로 씁니다
+      jobs.push(cableCars.load(config.cableCar).then(carGroup => {
         if (token !== openToken) return;          // 그 사이에 닫았으면 버립니다
-        extras.push(car);
-        scene.add(car);
+        extras.push(carGroup);
+        scene.add(carGroup);
+        hasCableCars = true;
       }));
     }
     await Promise.all(jobs);
@@ -167,6 +170,7 @@ export function createPlaceScenes(renderer, canvas) {
     if (splat) { scene.remove(splat); splat.dispose?.(); splat = null; }
     for (const object of extras) scene.remove(object);
     extras = [];
+    if (hasCableCars) { cableCars.stopSimulation(); hasCableCars = false; }   // 장면을 나가면 차를 세웁니다
     controls.enabled = false;
     openId = null;
   }
@@ -176,8 +180,9 @@ export function createPlaceScenes(renderer, canvas) {
     camera.updateProjectionMatrix();
   }
 
-  function render(dt = 0) {
+  function render(dt = 0, realElapsed = dt) {
     walk(dt);
+    if (hasCableCars) cableCars.update(dt, realElapsed);
     controls.update();
     renderer.render(scene, camera);
   }

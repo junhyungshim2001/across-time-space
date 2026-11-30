@@ -36,6 +36,25 @@
   #speedBox button { font: inherit; width: 30px; height: 30px; border-radius: 8px; border: 1px solid #ffd24a;
     background: transparent; color: #ffd24a; font-size: 16px; cursor: pointer; }
   #speedBox b { min-width: 3.2em; text-align: center; color: #e6eef5; }
+  #sfPanel { position: fixed; right: 20px; top: 70px; width: 270px; max-width: calc(100vw - 40px);
+    max-height: calc(100vh - 90px); overflow-y: auto; padding: 10px 12px; border-radius: 12px;
+    background: rgba(6, 11, 18, .86); font-size: 12px; color: #9fb3c4; }
+  #sfPanel label, #sfPanel small { display: block; margin: 8px 0 3px; }
+  #sfPanel input { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 6px;
+    border: 1px solid #3d5568; background: #0c141c; color: #e6eef5; font: inherit; }
+  #sfPanel button { display: block; width: 100%; margin-top: 8px; padding: 7px; border-radius: 8px;
+    border: 1px solid #3d5568; background: transparent; color: #e6eef5; font: inherit; cursor: pointer; }
+  #sfPanel button.main { border-color: #ffd24a; color: #ffd24a; }
+  #sfPanel #panelToggle { margin-top: 0; text-align: left; border: 0; padding: 2px 0; font-size: 13px; font-weight: bold; }
+  #sfPanel .pair { display: flex; gap: 8px; }
+  #sfPanel .pair > div { flex: 1; min-width: 0; }
+  #sfPanel .line { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
+  #sfPanel .line b { color: #e6eef5; font-weight: normal; text-align: right; }
+  #connState[data-kind="on"] { color: #7be495 !important; }
+  #connState[data-kind="error"] { color: #ff8f8f !important; }
+  .tagPhone { color: #ffd24a; } .tagMpu { color: #6fe3ff; }
+  #sfPanel .mono { font-family: Consolas, monospace; font-size: 11px; color: #e6eef5; white-space: pre-wrap; overflow-wrap: anywhere; }
+  @media (max-width: 720px) { #sfPanel { top: 122px; max-height: calc(100vh - 140px); } }
   /* 화면이 좁으면 위쪽 막대와 겹치지 않게 속도 버튼을 한 줄 아래로 내립니다 */
   @media (max-width: 720px) { #speedBox { top: 68px; } }
   [hidden] { display: none !important; }
@@ -51,6 +70,8 @@
   }
 }
 </script>
+<!-- MQTT.js는 일반 스크립트로 먼저 읽습니다 (전역 mqtt). 버전은 기존 페이지와 같습니다 -->
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.15.2/dist/mqtt.min.js"></script>
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -82,6 +103,34 @@
   <button id="slowerBtn" type="button" aria-label="느리게">−</button>
   <b id="speedValue">1×</b>
   <button id="fasterBtn" type="button" aria-label="빠르게">+</button>
+</div>
+
+<!-- 샌프란 케이블카 조종 연결 (샌프란 장면에서만 보임). 비밀번호는 저장하지 않습니다 -->
+<div id="sfPanel" hidden>
+  <button id="panelToggle" type="button">조종 연결 ▾</button>
+  <div id="panelBody">
+    <label for="mqttUrl">EMQX Connection Address</label>
+    <input id="mqttUrl" placeholder="배포 주소 붙여넣기" spellcheck="false" autocomplete="off">
+    <label for="mqttUser">MQTT Username</label>
+    <input id="mqttUser" autocomplete="off">
+    <label for="mqttPass">MQTT Password (저장하지 않음)</label>
+    <input id="mqttPass" type="password" autocomplete="off">
+    <div class="pair">
+      <div><label for="phoneId">폰 ID</label><input id="phoneId" maxlength="32" value="phone01"></div>
+      <div><label for="mpuId">MPU ID</label><input id="mpuId" maxlength="32" value="mpu01"></div>
+    </div>
+    <button id="connBtn" type="button" class="main">연결</button>
+    <button id="disconnBtn" type="button" hidden>연결 끊기</button>
+    <button id="resetBtn" type="button">케이블카 원위치</button>
+    <button id="simBtn" type="button">기기 없이 테스트 (시뮬레이션)</button>
+    <div class="line"><span>연결</span><b id="connState">대기 중</b></div>
+    <div class="line"><span class="tagPhone">폰</span><b id="phoneState">정지 · 0% · 0개</b></div>
+    <div class="line"><span class="tagMpu">MPU6050</span><b id="mpuState">정지 · 0% · 0개</b></div>
+    <small>듣는 주소</small>
+    <div id="topicInfo" class="mono">연결하면 표시됩니다</div>
+    <small>폰에서 열 조종기 (같은 서버·계정, 폰 ID 입력)</small>
+    <div id="phoneLink" class="mono"></div>
+  </div>
 </div>
 
 <div id="status"></div>
