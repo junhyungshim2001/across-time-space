@@ -10,14 +10,16 @@ const PLACE_SCENES = {
   sf: {
     splat: './assets/sf.spz',
     parts: 2,                            // 90MB 조각 수 (tools/split_assets.py가 만든 개수)
-    cameraPosition: [4.2, 3.6, 5.0],     // 기존 샌프란 페이지와 같은 시점
-    cameraTarget: [-0.85, 0.9, 1.65],
+    bytes: 128010924,                    // 전체 크기. 진행률(받은 양 ÷ 전체)을 계산할 때 씁니다
+    cameraPosition: [-3.2, 1.15, 6.5],   // 케이블카 바로 뒤, 선로 위에서 시작 (X가 선로와 같음)
+    cameraTarget: [-3.2, 0.8, 5.3],      // 케이블카 출발 위치를 바라봅니다
     flipUpsideDown: true,                // 이 파일은 위아래가 뒤집혀 저장돼 있어서 돌려 세웁니다
     cableCar: './assets/cablecar.glb',
   },
   sasaek: {
     splat: './assets/sasaek.spz',
     parts: 3,
+    bytes: 196292295,
     cameraPosition: [0, 1.5, 4],         // 임시 값. 직접 보고 맞춰야 합니다
     cameraTarget: [0, 1, 0],
     flipUpsideDown: false,               // 이 파일은 이미 바로 서 있습니다 (돌리면 거꾸로 보임)
@@ -27,19 +29,31 @@ const PLACE_SCENES = {
 
 // GitHub는 100MB가 넘는 파일을 받지 않아서, 큰 스캔 파일은 90MB 조각으로 올려 두었습니다.
 // 조각을 모두 받아 순서대로 이어 붙이면 원래 파일과 똑같은 바이트가 됩니다.
-async function downloadInParts(baseUrl, parts, onProgress) {
-  let finished = 0;
+async function downloadInParts(baseUrl, parts, totalBytes, onProgress) {
+  let loaded = 0;                                  // 지금까지 받은 바이트 수 (모든 조각 합계)
   const buffers = await Promise.all(
     Array.from({ length: parts }, async (_, index) => {
       const response = await fetch(`${baseUrl}.part${index}`);
       if (!response.ok) throw new Error(`조각 ${index}을 받지 못했습니다 (${response.status})`);
-      const buffer = new Uint8Array(await response.arrayBuffer());
-      onProgress(++finished, parts);
+      // 파일은 한 번에 오지 않고 작은 덩어리로 나뉘어 옵니다. 덩어리가 올 때마다 진행률을 알립니다.
+      const reader = response.body.getReader();
+      const chunks = [];
+      let size = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        size += value.length;
+        loaded += value.length;
+        onProgress(Math.min(1, loaded / totalBytes));
+      }
+      const buffer = new Uint8Array(size);
+      let offset = 0;
+      for (const chunk of chunks) { buffer.set(chunk, offset); offset += chunk.length; }
       return buffer;
     })
   );
-  const total = buffers.reduce((sum, buffer) => sum + buffer.length, 0);
-  const whole = new Uint8Array(total);
+  const whole = new Uint8Array(buffers.reduce((sum, buffer) => sum + buffer.length, 0));
   let offset = 0;
   for (const buffer of buffers) { whole.set(buffer, offset); offset += buffer.length; }
   return whole;
@@ -76,6 +90,7 @@ export function createPlaceScenes(renderer, canvas) {
   const forward = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
   const UP = new THREE.Vector3(0, 1, 0);
   let moveSpeed = 2;        // 1초에 움직이는 거리
+  let speedScale = 1;       // 화면의 속도 버튼으로 바꾸는 배수
 
   function walk(dt) {
     if (pressed.size === 0) return;
@@ -93,7 +108,7 @@ export function createPlaceScenes(renderer, canvas) {
     if (pressed.has('KeyQ')) move.sub(UP);
     if (move.lengthSq() === 0) return;
     const fast = pressed.has('ShiftLeft') || pressed.has('ShiftRight');
-    move.normalize().multiplyScalar(moveSpeed * (fast ? 3 : 1) * dt);
+    move.normalize().multiplyScalar(moveSpeed * speedScale * (fast ? 3 : 1) * dt);
     camera.position.add(move);                    // 카메라와
     controls.target.add(move);                    // 바라보는 점을 함께 옮겨야 시선이 그대로 유지됩니다
   }
@@ -121,11 +136,12 @@ export function createPlaceScenes(renderer, canvas) {
     controls.enabled = true;
     controls.update();
 
-    onProgress('배경 내려받는 중…');
-    const fileBytes = await downloadInParts(config.splat, config.parts,
-      (done, total) => onProgress(`배경 내려받는 중 (조각 ${done}/${total})`));
+    // onProgress(글자, 0~1 사이 진행률)
+    onProgress('배경 내려받는 중', 0);
+    const fileBytes = await downloadInParts(config.splat, config.parts, config.bytes,
+      fraction => onProgress('배경 내려받는 중', fraction));
     if (token !== openToken) return null;         // 받는 사이에 닫았으면 그만둡니다
-    onProgress('배경 압축 풀고 준비하는 중…');
+    onProgress('압축 풀고 준비하는 중…', 1);
     const mesh = new SplatMesh({ fileBytes, fileName: config.splat });
     // 스캔 파일 중에는 Y축이 아래를 향하는 것이 있습니다 → X축으로 180° 돌려 바로 세웁니다
     if (config.flipUpsideDown) mesh.quaternion.set(1, 0, 0, 0);
@@ -168,7 +184,8 @@ export function createPlaceScenes(renderer, canvas) {
 
   return {
     has, open, close, resize, render,
+    setSpeedScale(value) { speedScale = value; },
     get openId() { return openId; },
-    camera, controls,                              // 시점을 맞출 때 콘솔에서 들여다보려고 열어 둡니다
+    scene, camera, controls,                              // 시점을 맞출 때 콘솔에서 들여다보려고 열어 둡니다
   };
 }

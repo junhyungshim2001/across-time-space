@@ -225,6 +225,21 @@ const reopenBtn = document.getElementById('reopenBtn');
 const placeBar = document.getElementById('placeBar');
 const placeName = document.getElementById('placeName');
 const placeInfo = document.getElementById('placeInfo');
+const loadBar = document.getElementById('loadBar');
+const loadFill = document.getElementById('loadFill');
+const speedBox = document.getElementById('speedBox');
+const speedValue = document.getElementById('speedValue');
+
+// 이동 속도 단계. 버튼을 누를 때마다 한 칸씩 옮깁니다.
+const SPEED_STEPS = [0.25, 0.5, 1, 2, 4, 8];
+let speedIndex = 2;                                  // 처음은 1×
+function changeSpeed(direction) {
+  speedIndex = Math.max(0, Math.min(SPEED_STEPS.length - 1, speedIndex + direction));
+  places.setSpeedScale(SPEED_STEPS[speedIndex]);
+  speedValue.textContent = SPEED_STEPS[speedIndex] + '×';
+}
+document.getElementById('slowerBtn').addEventListener('click', () => changeSpeed(-1));
+document.getElementById('fasterBtn').addEventListener('click', () => changeSpeed(+1));
 let arrivedPlace = null;      // 지금 도착해 있는 장소
 let nearSince = null;         // 가까이 들어온 시각
 let loadSeconds = null;       // 이번 장면을 불러오는 데 걸린 시간
@@ -234,6 +249,7 @@ async function openPlace(place) {
   arriveBox.hidden = false;
   reopenBtn.hidden = true;
   if (!places.has(place.id)) {
+    loadBar.hidden = true;
     arriveText.textContent = '도착했습니다. 이 장소의 장면은 아직 준비 중입니다.';
     return;
   }
@@ -241,17 +257,25 @@ async function openPlace(place) {
   controls.enabled = false;
   for (const element of globeUi) element.hidden = true;
   placeBar.hidden = false;
+  speedBox.hidden = false;
+  loadBar.hidden = false;
+  loadFill.style.width = '0%';
   placeName.textContent = place.name;
   placeInfo.textContent = '';
   loadSeconds = null;
   try {
-    const seconds = await places.open(place.id, text => { arriveText.textContent = text; });
+    const seconds = await places.open(place.id, (text, fraction) => {
+      const percent = Math.round(fraction * 100);
+      loadFill.style.width = percent + '%';
+      arriveText.textContent = fraction < 1 ? `${text} ${percent}%` : text;
+    });
     if (seconds === null) return;                 // 불러오는 도중에 닫은 경우
     loadSeconds = seconds;
     arriveBox.hidden = true;
     console.log('[장면 준비 완료]', place.id, seconds.toFixed(1) + '초');
   } catch (error) {
     console.error(error);
+    loadBar.hidden = true;
     arriveText.textContent = '장면을 불러오지 못했습니다: ' + (error?.message || error);
   }
 }
@@ -259,6 +283,8 @@ async function openPlace(place) {
 function backToGlobe() {
   places.close();
   placeBar.hidden = true;
+  speedBox.hidden = true;
+  loadBar.hidden = true;
   for (const element of globeUi) element.hidden = false;
   controls.enabled = true;
   // 비행기는 아직 그 장소 위에 있으므로, 다시 들어갈 수 있는 버튼을 보여 줍니다

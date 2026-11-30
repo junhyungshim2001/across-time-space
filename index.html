@@ -28,6 +28,16 @@
   #placeBar button { margin: 0; }
   #placeBar b { font-size: 15px; }
   #placeInfo { color: #9fb3c4; }
+  #loadBar { width: 260px; max-width: 70vw; height: 8px; margin: 12px auto 2px; border-radius: 4px;
+    background: #23323f; overflow: hidden; }
+  #loadFill { display: block; height: 100%; width: 0; background: #ffd24a; transition: width .15s linear; }
+  #speedBox { position: fixed; right: 20px; top: 16px; display: flex; gap: 8px; align-items: center;
+    padding: 8px 12px; border-radius: 12px; background: rgba(6, 11, 18, .8); font-size: 13px; color: #9fb3c4; }
+  #speedBox button { font: inherit; width: 30px; height: 30px; border-radius: 8px; border: 1px solid #ffd24a;
+    background: transparent; color: #ffd24a; font-size: 16px; cursor: pointer; }
+  #speedBox b { min-width: 3.2em; text-align: center; color: #e6eef5; }
+  /* 화면이 좁으면 위쪽 막대와 겹치지 않게 속도 버튼을 한 줄 아래로 내립니다 */
+  @media (max-width: 720px) { #speedBox { top: 68px; } }
   [hidden] { display: none !important; }
 </style>
 
@@ -55,6 +65,7 @@
 <div id="arrive" hidden>
   <b id="arriveName"></b>
   <span id="arriveText"></span>
+  <div id="loadBar" hidden><i id="loadFill"></i></div>
   <button id="reopenBtn" type="button" hidden>장면 다시 열기</button>
 </div>
 
@@ -63,6 +74,14 @@
   <button id="backBtn" type="button">← 지구본으로</button>
   <b id="placeName"></b>
   <span id="placeInfo"></span>
+</div>
+
+<!-- 걸어 다니는 속도 조절 (장소 장면에서만 보임) -->
+<div id="speedBox" hidden>
+  <span>이동 속도</span>
+  <button id="slowerBtn" type="button" aria-label="느리게">−</button>
+  <b id="speedValue">1×</b>
+  <button id="fasterBtn" type="button" aria-label="빠르게">+</button>
 </div>
 
 <div id="status"></div>
