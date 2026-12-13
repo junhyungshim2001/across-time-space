@@ -1,4 +1,5 @@
-// MQTT 연결 화면: 브로커에 붙어서 폰과 ESP32(MPU6050)의 신호를 각각의 케이블카로 보냅니다.
+// MQTT 연결 화면: 브로커에 붙어서 폰과 ESP32(MPU6050)의 신호를 각각의 케이블카로 보내고,
+// 실물 지구본(ESP32의 리드 스위치)이 보낸 도착 신호를 지구본 화면에 알려 줍니다.
 // 주소·사용자 이름·비밀번호·ID는 화면에서 직접 입력합니다. 코드나 저장소에는 넣지 않습니다.
 // MQTT.js(전역 mqtt)는 index.html의 <script> 태그가 먼저 읽어 둡니다.
 
@@ -17,23 +18,27 @@ function brokerURL(value) {
 }
 
 const topicOf = id => `khu/pcomp/${id}/sensor`;      // 폰·ESP32와 약속한 주소 형식
+const placeTopicOf = id => `khu/pcomp/${id}/place`;  // 실물 지구본의 도착 신호 주소 (ESP32의 globe_auto.py와 같음)
 
 function readForm() {
   const url = brokerURL($('mqttUrl').value);
   const username = $('mqttUser').value.trim(), password = $('mqttPass').value;
   if (!username || !password) throw new Error('MQTT 사용자 이름과 비밀번호를 입력하세요.');
   const ids = { phone: $('phoneId').value.trim(), mpu: $('mpuId').value.trim() };
-  for (const id of Object.values(ids)) {
+  const globeId = $('globeId').value.trim();
+  for (const id of [...Object.values(ids), globeId]) {
     if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) throw new Error('ID는 영문·숫자·밑줄·하이픈만 사용합니다.');
   }
   if (ids.phone === ids.mpu) throw new Error('폰과 MPU의 ID는 서로 달라야 합니다.');
   // 주소(토픽) → 어느 차인지
   const routes = { [topicOf(ids.phone)]: 'phone', [topicOf(ids.mpu)]: 'mpu' };
-  return { url, username, password, routes };
+  return { url, username, password, routes, placeTopic: placeTopicOf(globeId) };
 }
 
-export function setupCableCarPanel(cableCars) {
+// onPlace(장소 id): 지구본에서 도착 신호가 오면 부르는 함수. 장소 이름을 돌려줍니다 (모르는 id면 null).
+export function setupCableCarPanel(cableCars, onPlace = () => null) {
   let client = null;
+  let placeCount = 0;                                 // 지구본에서 받은 도착 신호 수
   const received = { phone: 0, mpu: 0 };              // 차마다 받은 메시지 수
   const latency = { phone: null, mpu: null };         // 차마다 마지막 지연 시간(ms)
 
@@ -63,7 +68,8 @@ export function setupCableCarPanel(cableCars) {
     stopSimulation();                                  // 시뮬레이션과 실제 조종은 섞지 않습니다
     disconnect();
     showState('클라우드 연결 중…');
-    const topics = Object.keys(config.routes);
+    const carTopics = Object.keys(config.routes);
+    const topics = [...carTopics, config.placeTopic];  // 케이블카 2대 + 지구본 도착 신호
     const c = client = mqtt.connect(config.url, {
       username: config.username, password: config.password,
       clientId: 'cablecar-' + crypto.randomUUID(),     // 접속 이름은 매번 새로 만들어 겹치지 않게 합니다
@@ -75,9 +81,12 @@ export function setupCableCarPanel(cableCars) {
     c.on('connect', () => {
       c.subscribe(topics, { qos: 0 }, (error, granted) => {
         if (client !== c) return;
-        if (error || granted?.length !== topics.length || granted.some(g => g.qos >= 128)) {
+        // qos가 128 이상이면 브로커가 그 주소의 구독을 거부했다는 뜻입니다
+        const denied = new Set((granted || []).filter(g => g.qos >= 128).map(g => g.topic));
+        if (error || granted?.length !== topics.length || carTopics.some(t => denied.has(t))) {
           cableCars.stopSensors(); showState('구독 거부: EMQX 토픽 권한을 확인하세요.', 'error'); return;
         }
+        if (denied.has(config.placeTopic)) { showState('연결됨 · 지구본 주소만 구독 거부', 'error'); return; }
         showState('연결됨 ✔ (클라우드)', 'on');
       });
     });
@@ -86,10 +95,20 @@ export function setupCableCarPanel(cableCars) {
     c.on('error', error => { cableCars.stopSensors(); showState('연결 오류: ' + error.message, 'error'); });
     c.on('message', (topic, payload, packet) => {
       const key = config.routes[topic];                // 이 주소는 어느 차의 것인가
-      if (!key || packet.retain) return;               // 모르는 주소와 "보관된 옛 메시지"는 버립니다
+      const isPlace = topic === config.placeTopic;     // 아니면 지구본의 도착 신호인가
+      if ((!key && !isPlace) || packet.retain) return; // 모르는 주소와 "보관된 옛 메시지"는 버립니다
       let data;
       try { data = JSON.parse(payload.toString()); } catch { return; }
       if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+      if (isPlace) {
+        // 예: {"place": "sf"}. 창이 가려져 있으면 케이블카 신호처럼 버립니다
+        if (typeof data.place !== 'string' || document.hidden) return;
+        const name = onPlace(data.place);
+        if (name === null) return;                     // 약속에 없는 장소 이름
+        placeCount++;
+        $('globeState').textContent = `${name} 도착 · ${placeCount}개`;
+        return;
+      }
       received[key]++;
       if (Number.isFinite(data.t)) latency[key] = Date.now() - data.t;
       cableCars.handleSensor(key, data);
@@ -110,15 +129,17 @@ export function setupCableCarPanel(cableCars) {
   $('panelToggle').addEventListener('click', () => {
     const body = $('panelBody');
     body.hidden = !body.hidden;
-    $('panelToggle').textContent = body.hidden ? '조종 연결 ▸' : '조종 연결 ▾';
+    $('panelToggle').textContent = body.hidden ? '기기 연결 ▸' : '기기 연결 ▾';
   });
+  // 좁은 화면(폰)에서는 지구본을 가리지 않게 접어 둔 채로 시작합니다
+  if (window.innerWidth <= 720) $('panelToggle').click();
 
   // 폰에서 열 조종기 주소를 알려 줍니다
   $('phoneLink').textContent = new URL('./phone-control.html', location.href).href;
 
   // 상태 글자는 1초에 5번만 고칩니다 (매 프레임 고칠 필요가 없습니다)
   setInterval(() => {
-    if ($('sfPanel').hidden) return;
+    if ($('sfPanel').hidden || $('carOnly').hidden) return;
     for (const key of ['phone', 'mpu']) {
       const { motion, percent } = cableCars.status(key);
       const delay = latency[key] === null ? '' : ` · ${latency[key]}ms`;

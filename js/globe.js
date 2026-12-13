@@ -230,8 +230,10 @@ const placeInfo = document.getElementById('placeInfo');
 const loadBar = document.getElementById('loadBar');
 const loadFill = document.getElementById('loadFill');
 const speedBox = document.getElementById('speedBox');
-const sfPanel = document.getElementById('sfPanel');
-const carPanel = setupCableCarPanel(cableCars);      // 샌프란 케이블카 조종 연결 화면
+const sfPanel = document.getElementById('sfPanel');   // 기기 연결 화면 (지구본 화면과 샌프란 장면에서 보임)
+const carOnly = document.getElementById('carOnly');   // 그 안에서 케이블카에만 쓰는 부분
+// 연결 화면을 준비합니다. 실물 지구본에서 도착 신호가 오면 arriveFromDevice(장소 id)를 부릅니다
+const carPanel = setupCableCarPanel(cableCars, id => arriveFromDevice(id));
 const speedValue = document.getElementById('speedValue');
 
 // 이동 속도 단계. 버튼을 누를 때마다 한 칸씩 옮깁니다.
@@ -262,7 +264,8 @@ async function openPlace(place) {
   for (const element of globeUi) element.hidden = true;
   placeBar.hidden = false;
   speedBox.hidden = false;
-  sfPanel.hidden = place.id !== 'sf';                // 조종 연결 화면은 샌프란에서만 보입니다
+  sfPanel.hidden = place.id !== 'sf';                // 장면 안에서는 샌프란에서만 연결 화면을 보여 줍니다
+  carOnly.hidden = place.id !== 'sf';                // 케이블카 버튼과 상태도 샌프란에서만
   loadBar.hidden = false;
   loadFill.style.width = '0%';
   placeName.textContent = place.name;
@@ -289,7 +292,8 @@ function backToGlobe() {
   places.close();
   placeBar.hidden = true;
   speedBox.hidden = true;
-  sfPanel.hidden = true;
+  sfPanel.hidden = false;                             // 지구본 화면에서는 연결 화면이 다시 보입니다
+  carOnly.hidden = true;
   carPanel.stopSimulation();
   loadBar.hidden = true;
   for (const element of globeUi) element.hidden = false;
@@ -312,6 +316,27 @@ export function onArrive(place) {
 export function onLeave(place) {
   console.log('[출발]', place.id);
   arriveBox.hidden = true;
+}
+
+// 실물 지구본에서 온 도착 신호를 처리합니다 (mqtt.js가 부릅니다).
+// ESP32가 리드 스위치로 "비행기가 이 장소에 닿았다"를 이미 확인하고 보낸 것이라서,
+// 머무는 시간(DWELL_MS)은 다시 기다리지 않고 바로 onArrive로 이어 줍니다.
+// 돌려주는 값: 장소 이름. 약속에 없는 id면 null.
+function arriveFromDevice(id) {
+  const place = PLACES.find(p => p.id === id);
+  if (!place) return null;
+  if (places.openId === place.id) return place.name;   // 이미 그 장면 안입니다. 같은 신호가 또 와도 다시 열지 않습니다
+  if (places.openId) backToGlobe();                    // 다른 장면 안이면 먼저 지구본으로 돌아옵니다
+  if (arrivedPlace && arrivedPlace !== place) onLeave(arrivedPlace);
+  // 화면 속 비행기도 실물 비행기처럼 그 장소 위로 옮깁니다
+  planeDirection.copy(place.direction);
+  targetDirection.copy(place.direction);
+  placePlane();
+  arrivedPlace = place;
+  nearSince = null;
+  console.log('[지구본 기기 신호]', place.id);
+  onArrive(place);
+  return place.name;
 }
 
 function checkArrival(now) {
@@ -420,4 +445,5 @@ window.__globe = {
     const place = PLACES.find(p => p.id === id);
     if (place) targetDirection.copy(place.direction);
   },
+  arriveFromDevice,   // 기기 없이 시험: __globe.arriveFromDevice('sf')
 };

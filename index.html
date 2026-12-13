@@ -52,7 +52,7 @@
   #sfPanel .line b { color: #e6eef5; font-weight: normal; text-align: right; }
   #connState[data-kind="on"] { color: #7be495 !important; }
   #connState[data-kind="error"] { color: #ff8f8f !important; }
-  .tagPhone { color: #ffd24a; } .tagMpu { color: #6fe3ff; }
+  .tagPhone { color: #ffd24a; } .tagMpu { color: #6fe3ff; } .tagGlobe { color: #7be495; }
   #sfPanel .mono { font-family: Consolas, monospace; font-size: 11px; color: #e6eef5; white-space: pre-wrap; overflow-wrap: anywhere; }
   @media (max-width: 720px) { #sfPanel { top: 122px; max-height: calc(100vh - 140px); } }
   /* 화면이 좁으면 위쪽 막대와 겹치지 않게 속도 버튼을 한 줄 아래로 내립니다 */
@@ -105,9 +105,10 @@
   <button id="fasterBtn" type="button" aria-label="빠르게">+</button>
 </div>
 
-<!-- 샌프란 케이블카 조종 연결 (샌프란 장면에서만 보임). 비밀번호는 저장하지 않습니다 -->
-<div id="sfPanel" hidden>
-  <button id="panelToggle" type="button">조종 연결 ▾</button>
+<!-- 기기 연결 화면: 지구본 화면과 샌프란 장면에서 보입니다. 비밀번호는 저장하지 않습니다.
+     한 번 연결하면 실물 지구본(도착 신호)과 케이블카 조종(폰·MPU6050)을 함께 듣습니다 -->
+<div id="sfPanel">
+  <button id="panelToggle" type="button">기기 연결 ▾</button>
   <div id="panelBody">
     <label for="mqttUrl">EMQX Connection Address</label>
     <input id="mqttUrl" placeholder="배포 주소 붙여넣기" spellcheck="false" autocomplete="off">
@@ -118,18 +119,23 @@
     <div class="pair">
       <div><label for="phoneId">폰 ID</label><input id="phoneId" maxlength="32" value="phone01"></div>
       <div><label for="mpuId">MPU ID</label><input id="mpuId" maxlength="32" value="mpu01"></div>
+      <div><label for="globeId">지구본 ID</label><input id="globeId" maxlength="32" value="globe01"></div>
     </div>
     <button id="connBtn" type="button" class="main">연결</button>
     <button id="disconnBtn" type="button" hidden>연결 끊기</button>
-    <button id="resetBtn" type="button">케이블카 원위치</button>
-    <button id="simBtn" type="button">기기 없이 테스트 (시뮬레이션)</button>
     <div class="line"><span>연결</span><b id="connState">대기 중</b></div>
-    <div class="line"><span class="tagPhone">폰</span><b id="phoneState">정지 · 0% · 0개</b></div>
-    <div class="line"><span class="tagMpu">MPU6050</span><b id="mpuState">정지 · 0% · 0개</b></div>
+    <div class="line"><span class="tagGlobe">지구본</span><b id="globeState">도착 신호 없음 · 0개</b></div>
+    <!-- 케이블카에만 쓰는 것들: 샌프란 장면에서만 보입니다 -->
+    <div id="carOnly" hidden>
+      <button id="resetBtn" type="button">케이블카 원위치</button>
+      <button id="simBtn" type="button">기기 없이 테스트 (시뮬레이션)</button>
+      <div class="line"><span class="tagPhone">폰</span><b id="phoneState">정지 · 0% · 0개</b></div>
+      <div class="line"><span class="tagMpu">MPU6050</span><b id="mpuState">정지 · 0% · 0개</b></div>
+      <small>폰에서 열 조종기 (같은 서버·계정, 폰 ID 입력)</small>
+      <div id="phoneLink" class="mono"></div>
+    </div>
     <small>듣는 주소</small>
     <div id="topicInfo" class="mono">연결하면 표시됩니다</div>
-    <small>폰에서 열 조종기 (같은 서버·계정, 폰 ID 입력)</small>
-    <div id="phoneLink" class="mono"></div>
   </div>
 </div>
 
