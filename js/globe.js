@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createPlaceScenes } from './scene.js?v=20261214c';
+import { createPlaceScenes } from './scene.js?v=20261214d';
 import { setupMemory } from './memory.js?v=20261214c';
-import { cableCars } from './cablecar.js';
+import { cableCars } from './cablecar.js?v=20261214d';
 import { setupClockPanel, LED_HEX } from './clock.js?v=20261214b';
-import { setupCableCarPanel } from './mqtt.js?v=20261214b';   // ?v=… : 고친 파일을 브라우저가 새로 받게 하는 표시
+import { setupCableCarPanel } from './mqtt.js?v=20261214d';   // ?v=… : 고친 파일을 브라우저가 새로 받게 하는 표시
 
 // ───────── 1. 설정값 (숫자를 바꾸며 실험하는 곳) ─────────
 const EARTH_RADIUS = 1;          // 지구 반지름. 모든 크기의 기준
@@ -241,6 +241,7 @@ const speedBox = document.getElementById('speedBox');
 const sceneHint = document.getElementById('sceneHint');   // 폴라로이드 안내 글 (장소 장면에서만 보임)
 const sfPanel = document.getElementById('sfPanel');   // 기기 연결 화면 (지구본 화면과 샌프란 장면에서 보임)
 const carOnly = document.getElementById('carOnly');   // 그 안에서 케이블카에만 쓰는 부분
+const tryBox = document.getElementById('tryBox');     // "장비 없이 케이블카 움직여 보기" 버튼 (샌프란 장면에서만 보임)
 // 연결 화면을 준비합니다. 실물 지구본에서 도착 신호가 오면 arriveFromDevice(장소 id)를 부릅니다
 const carPanel = setupCableCarPanel(cableCars, id => arriveFromDevice(id));
 const speedValue = document.getElementById('speedValue');
@@ -287,6 +288,7 @@ async function openPlace(place) {
   sceneHint.hidden = false;
   sfPanel.hidden = place.id !== 'sf';                // 장면 안에서는 샌프란에서만 연결 화면을 보여 줍니다
   carOnly.hidden = place.id !== 'sf';                // 케이블카 버튼과 상태도 샌프란에서만
+  tryBox.hidden = place.id !== 'sf';
   loadBar.hidden = false;
   loadFill.style.width = '0%';
   placeName.textContent = place.name;
@@ -321,6 +323,7 @@ function backToGlobe() {
   sceneHint.hidden = true;
   sfPanel.hidden = false;                             // 지구본 화면에서는 연결 화면이 다시 보입니다
   carOnly.hidden = true;
+  tryBox.hidden = true;
   carPanel.stopSimulation();
   loadBar.hidden = true;
   for (const element of globeUi) element.hidden = false;

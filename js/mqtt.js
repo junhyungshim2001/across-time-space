@@ -19,6 +19,9 @@ function brokerURL(value) {
 
 const topicOf = id => `khu/pcomp/${id}/sensor`;      // 폰·ESP32와 약속한 주소 형식
 const placeTopicOf = id => `khu/pcomp/${id}/place`;  // 실물 지구본의 도착 신호 주소 (ESP32의 globe_auto.py와 같음)
+// 장비가 없는 사람도 바로 눌러 볼 수 있는 버튼의 글자 (짝 피드백 반영: 무엇을 하는 버튼인지 이름에 적음)
+const SIM_START = '장비 없이 케이블카 움직여 보기';
+const SIM_STOP = '케이블카 멈추기';
 const ledTopicOf = id => `khu/pcomp/${id}/led`;      // 웹이 실물 지구본의 전구(LED) 색을 보내는 주소
 
 function readForm() {
@@ -51,7 +54,7 @@ export function setupCableCarPanel(cableCars, onPlace = () => null) {
 
   function stopSimulation() {
     cableCars.stopSimulation();
-    $('simBtn').textContent = '기기 없이 테스트 (시뮬레이션)';
+    $('simBtn').textContent = SIM_START;
   }
 
   function disconnect() {
@@ -119,11 +122,11 @@ export function setupCableCarPanel(cableCars, onPlace = () => null) {
   });
 
   $('disconnBtn').addEventListener('click', () => { disconnect(); showState('연결 끊김 · 정지'); });
-  $('resetBtn').addEventListener('click', () => { cableCars.reset(); $('simBtn').textContent = '기기 없이 테스트 (시뮬레이션)'; });
+  $('resetBtn').addEventListener('click', () => { cableCars.reset(); $('simBtn').textContent = SIM_START; });
   $('simBtn').addEventListener('click', () => {
     if (cableCars.simulating) { stopSimulation(); return; }
     cableCars.startSimulation();
-    $('simBtn').textContent = '시뮬레이션 끄기';
+    $('simBtn').textContent = SIM_STOP;
   });
   // 창이 가려지면 조종 신호를 버리고 멈춥니다
   document.addEventListener('visibilitychange', () => { if (document.hidden) cableCars.stopSensors(); });

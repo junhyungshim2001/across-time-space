@@ -20,8 +20,9 @@ const FULL_SPEED_RANGE_DEG = 25;  // 5° + 25° = 30°에서 최고 속도
 // ───────── 두 대의 설정 ─────────
 // x만 다릅니다. 각 차의 X는 고정이고, 움직이는 축은 두 대 모두 월드 Z입니다.
 const CAR_SETUP = [
-  { key: 'phone', label: '폰',      color: '#ffd24a', x: ROUTE.lower.x },         // 원래 있던 차 (빨간 차선)
-  { key: 'mpu',   label: 'MPU6050', color: '#6fe3ff', x: ROUTE.lower.x - 0.32 },  // 복제한 차 (왼쪽 차선)
+// labelLift는 이름표 높이입니다. 두 차가 가까워서, 이름표가 겹치지 않게 한쪽을 더 높이 띄웁니다.
+  { key: 'phone', label: '폰',      color: '#ffd24a', x: ROUTE.lower.x,        labelLift: 0.25 },  // 원래 있던 차 (빨간 차선)
+  { key: 'mpu',   label: 'MPU6050', color: '#6fe3ff', x: ROUTE.lower.x - 0.19, labelLift: 0.45 },  // 복제한 차. 폰 차 바로 왼쪽에 조금 띄워 둡니다 (전에는 -0.32라서 나무와 주차된 차를 지나갔습니다)
 ];
 
 // 기울기 각도 → 속도(-1 ~ 1). 왼쪽(음수)으로 기울이면 +: -Z 방향으로 내려갑니다.
@@ -102,7 +103,7 @@ function createCableCars() {
         car.object = new THREE.Group();
         car.object.add(body);
         const label = makeLabel(car.label, car.color);
-        label.position.y = height + 0.25;
+        label.position.y = height + car.labelLift;
         car.object.add(label);
         car.object.scale.setScalar(ROUTE.carSize);
         if (gltf.animations.length) {

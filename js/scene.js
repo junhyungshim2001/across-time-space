@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
-import { cableCars } from './cablecar.js';
+import { cableCars } from './cablecar.js?v=20261214d';   // globe.js와 똑같은 주소여야 같은 케이블카를 함께 씁니다
 
 // 장소별 설정. 카메라 값은 화면을 보며 맞추는 숫자입니다.
 const PLACE_SCENES = {
@@ -16,7 +16,7 @@ const PLACE_SCENES = {
     cameraTarget: [-3.2, 0.8, 5.3],      // 케이블카 출발 위치를 바라봅니다
     flipUpsideDown: true,                // 이 파일은 위아래가 뒤집혀 저장돼 있어서 돌려 세웁니다
     cableCar: './assets/cablecar.glb',
-    polaroid: { position: [-3.5, 0.78, 5.72], size: 0.1 },   // 추억 사진을 여는 폴라로이드 카메라의 자리와 크기
+    polaroid: { position: [-3.44, 0.78, 5.72], size: 0.1 },   // 추억 사진을 여는 폴라로이드 카메라의 자리와 크기
   },
   sasaek: {
     splat: './assets/sasaek.spz',

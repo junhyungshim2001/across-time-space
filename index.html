@@ -46,6 +46,9 @@
     border: 1px solid #3d5568; background: transparent; color: #e6eef5; font: inherit; cursor: pointer; }
   #sfPanel button.main { border-color: #ffd24a; color: #ffd24a; }
   #sfPanel #panelToggle { margin-top: 0; text-align: left; border: 0; padding: 2px 0; font-size: 13px; font-weight: bold; }
+  #tryBox #simBtn { margin-top: 0; padding: 10px; font-size: 13px; font-weight: bold; background: #ffd24a; color: #0a121b; }
+  #tryBox small { margin: 6px 0 0; }
+  #tryBox .rule { margin: 10px 0 8px; padding-top: 8px; border-top: 1px solid #23323f; font-size: 11px; color: #5f7486; }
   #sfPanel .pair { display: flex; gap: 8px; }
   #sfPanel .pair > div { flex: 1; min-width: 0; }
   #sfPanel .line { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
@@ -186,6 +189,12 @@
 <!-- 기기 연결 화면: 지구본 화면과 샌프란 장면에서 보입니다. 비밀번호는 저장하지 않습니다.
      한 번 연결하면 실물 지구본(도착 신호)과 케이블카 조종(폰·MPU6050)을 함께 듣습니다 -->
 <div id="sfPanel">
+  <!-- 장비 없이 바로 해 볼 수 있는 버튼을 맨 위에 둡니다 (짝 2차 피드백 반영). 샌프란 장면에서만 보입니다 -->
+  <div id="tryBox" hidden>
+    <button id="simBtn" type="button" class="main">장비 없이 케이블카 움직여 보기</button>
+    <small>로그인 없이 눌러 보세요. 케이블카 두 대가 언덕을 따라 움직입니다.</small>
+    <div class="rule">아래는 실제 기기(폰·MPU6050·지구본)를 연결할 때만 씁니다</div>
+  </div>
   <button id="panelToggle" type="button">기기 연결 ▾</button>
   <div id="panelBody">
     <label for="mqttUrl">EMQX Connection Address</label>
@@ -206,7 +215,6 @@
     <!-- 케이블카에만 쓰는 것들: 샌프란 장면에서만 보입니다 -->
     <div id="carOnly" hidden>
       <button id="resetBtn" type="button">케이블카 원위치</button>
-      <button id="simBtn" type="button">기기 없이 테스트 (시뮬레이션)</button>
       <div class="line"><span class="tagPhone">폰</span><b id="phoneState">정지 · 0% · 0개</b></div>
       <div class="line"><span class="tagMpu">MPU6050</span><b id="mpuState">정지 · 0% · 0개</b></div>
       <small>폰에서 열 조종기 (같은 서버·계정, 폰 ID 입력)</small>
@@ -252,6 +260,6 @@
 <div id="sceneHint" hidden>떠 있는 폴라로이드 카메라를 누르면 추억 사진이 열립니다</div>
 
 <!-- ?v=… 는 파일을 고쳤다는 표시입니다. 숫자가 바뀌면 브라우저가 예전에 받아 둔 파일 대신 새 파일을 받습니다 -->
-<script type="module" src="./js/globe.js?v=20261214c"></script>
+<script type="module" src="./js/globe.js?v=20261214d"></script>
 </body>
 </html>
