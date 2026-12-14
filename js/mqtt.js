@@ -3,7 +3,7 @@
 // 주소·사용자 이름·비밀번호·ID는 화면에서 직접 입력합니다. 코드나 저장소에는 넣지 않습니다.
 // MQTT.js(전역 mqtt)는 index.html의 <script> 태그가 먼저 읽어 둡니다.
 
-import { control } from './control.js?v=20261214m';   // 조종 방식: 센서 / 시뮬레이션 (모든 파일이 똑같은 주소를 써야 같은 것을 봅니다)
+import { control } from './control.js?v=20261215a';   // 조종 방식: 센서 / 시뮬레이션 (모든 파일이 똑같은 주소를 써야 같은 것을 봅니다)
 const $ = id => document.getElementById(id);
 
 // Connection Address만 붙여넣어도 보안 WebSocket 주소(wss://…:8084/mqtt)로 바꿉니다 (기존 페이지와 같은 규칙)
@@ -48,6 +48,59 @@ export function setupCableCarPanel(cableCars, onPlace = () => null, onSensor = (
   let ledTopic = null;                                // 전구 색을 보낼 주소 (연결하면 정해짐)
   const received = { phone: 0, mpu: 0 };              // 차마다 받은 메시지 수
   const latency = { phone: null, mpu: null };         // 차마다 마지막 지연 시간(ms)
+
+  // 평평 다시 잡기(영점): 센서를 평평하게 든 지금 값을 0으로 삼습니다. 보드는 그대로 두고, 웹에서 그만큼 뺍니다.
+  const ZERO_SAMPLES = 5;                             // 최근 0.5초(5개)의 평균을 씁니다
+  const recent = { phone: [], mpu: [] };              // 기기마다 최근에 받은 원래 값
+  const zero = { phone: null, mpu: null };            // 기기마다 뺄 값 { side: 좌우, beta: 앞뒤 }
+  const rezeroNext = { phone: false, mpu: false };    // 다음 메시지에 "기준이 바뀌었다"고 알릴지
+
+  function applyZero(key, data) {
+    if (data.active === false) return;                // "멈춤" 신호는 그대로 둡니다
+    const name = Number.isFinite(data.tilt) ? 'tilt' : 'gamma';   // 좌우 기울기가 든 칸
+    if (!Number.isFinite(data[name])) return;
+    const list = recent[key];
+    list.push({ side: data[name], beta: data.beta, at: performance.now() });
+    if (list.length > ZERO_SAMPLES) list.shift();
+    const z = zero[key];
+    if (z) {
+      data[name] -= z.side;
+      if (Number.isFinite(data.beta)) data.beta -= z.beta;
+    }
+    if (rezeroNext[key]) { data.rezero = true; rezeroNext[key] = false; }   // 게임이 앞뒤 기준을 0으로 다시 잡게 합니다
+  }
+
+  function zeroSensor(key) {
+    const now = performance.now();
+    const list = recent[key].filter(sample => now - sample.at < 1000);
+    if (list.length < 3) return null;                 // 최근 1초에 받은 값이 없으면 잡을 수 없습니다
+    const mean = pick => list.reduce((sum, sample) => sum + pick(sample), 0) / list.length;
+    const hasBeta = list.every(sample => Number.isFinite(sample.beta));
+    zero[key] = { side: mean(sample => sample.side), beta: hasBeta ? mean(sample => sample.beta) : 0 };
+    rezeroNext[key] = true;
+    return zero[key];
+  }
+
+  // 센서 메시지 하나를 받아 케이블카와 게임에 넘깁니다
+  function takeSensor(key, data) {
+    received[key]++;
+    control.sensorSeen();                              // 센서가 연결돼 있다는 표시 (게임의 조종 방식 기본값에 씁니다)
+    if (Number.isFinite(data.t)) latency[key] = Date.now() - data.t;
+    applyZero(key, data);
+    cableCars.handleSensor(key, data);
+    onSensor(key, data);                               // 같은 값을 술래잡기에도 보냅니다
+  }
+  window.__sensor = { take: takeSensor, zero: zeroSensor, offsets: zero };   // 콘솔에서 시험할 때 씁니다
+
+  for (const button of document.querySelectorAll('.zeroBtn')) {
+    const label = button.textContent;
+    button.addEventListener('click', () => {
+      const z = zeroSensor('mpu');
+      button.textContent = z ? `맞춤 ✔ 좌우 ${z.side.toFixed(1)}° · 앞뒤 ${z.beta.toFixed(1)}°` : 'MPU 신호 없음';
+      button.blur();
+      setTimeout(() => { button.textContent = label; }, 2500);
+    });
+  }
 
   function showState(text, kind = '') {
     $('connState').textContent = text;
@@ -117,11 +170,7 @@ export function setupCableCarPanel(cableCars, onPlace = () => null, onSensor = (
         $('globeState').textContent = `${name} 도착 · ${placeCount}개`;
         return;
       }
-      received[key]++;
-      control.sensorSeen();                            // 센서가 연결돼 있다는 표시 (게임의 조종 방식 기본값에 씁니다)
-      if (Number.isFinite(data.t)) latency[key] = Date.now() - data.t;
-      cableCars.handleSensor(key, data);
-      onSensor(key, data);                             // 같은 값을 술래잡기에도 보냅니다
+      takeSensor(key, data);
     });
   });
 

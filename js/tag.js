@@ -7,7 +7,7 @@
 //   Canvas UI             → HTML 글자           : 역할, 속도, 남은 시간은 index.html의 div입니다
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { control } from './control.js?v=20261214m';   // 조종 방식: 센서 / 시뮬레이션 (모든 파일이 똑같은 주소를 써야 같은 것을 봅니다)
+import { control } from './control.js?v=20261215a';   // 조종 방식: 센서 / 시뮬레이션 (모든 파일이 똑같은 주소를 써야 같은 것을 봅니다)
 
 // ───────── 게임 규칙 (숫자만 바꾸면 난이도가 바뀝니다) ─────────
 const GAME_SECONDS = 60;          // 한 판의 길이
@@ -184,6 +184,7 @@ function createTagGame() {
     if (!player || document.hidden) return;
     const now = performance.now();
     player.received++;
+    if (data.rezero) { player.neutral = 0; player.neutralSum = 0; player.neutralCount = 0; }   // "MPU 평평 맞추기"를 눌렀으면 앞뒤 기준도 지금 자세(0)로
     if (data.active === false) {                      // "멈춤" 신호
       player.sensor.x = player.sensor.y = 0; player.sensor.at = now; return;
     }

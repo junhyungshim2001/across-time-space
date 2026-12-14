@@ -7,7 +7,7 @@
 //   SetActive(true)       → props.visible      : 게임을 시작하면 코트·골대·공이 나타납니다
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { control } from './control.js?v=20261214m';   // 조종 방식: 센서 / 시뮬레이션 (모든 파일이 똑같은 주소를 써야 같은 것을 봅니다)
+import { control } from './control.js?v=20261215a';   // 조종 방식: 센서 / 시뮬레이션 (모든 파일이 똑같은 주소를 써야 같은 것을 봅니다)
 
 // ───────── 게임 규칙 (숫자만 바꾸면 느낌이 바뀝니다) ─────────
 const GOALS_TO_WIN = 2;           // 먼저 이만큼 넣으면 승리
@@ -242,6 +242,7 @@ function createSoccerGame() {
     if (!player || document.hidden) return;
     const now = performance.now();
     player.received++;
+    if (data.rezero) { player.neutral = 0; player.neutralSum = 0; player.neutralCount = 0; }   // "MPU 평평 맞추기"를 눌렀으면 앞뒤 기준도 지금 자세(0)로
     if (data.active === false) {                      // "멈춤" 신호
       player.sensor.x = player.sensor.y = 0; player.sensor.at = now; return;
     }

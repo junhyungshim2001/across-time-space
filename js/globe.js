@@ -2,13 +2,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createPlaceScenes } from './scene.js?v=20261214m';
+import { createPlaceScenes } from './scene.js?v=20261215a';
 import { setupMemory } from './memory.js?v=20261214c';
-import { cableCars } from './cablecar.js?v=20261214m';
+import { cableCars } from './cablecar.js?v=20261215a';
 import { setupClockPanel, LED_HEX } from './clock.js?v=20261214b';
-import { setupCableCarPanel } from './mqtt.js?v=20261214m';   // ?v=… : 고친 파일을 브라우저가 새로 받게 하는 표시
-import { tagGame } from './tag.js?v=20261214m';            // 사색의 광장 술래잡기 (scene.js와 똑같은 주소)
-import { soccerGame } from './soccer.js?v=20261214m';      // 버지니아 비치 미니 축구 (scene.js와 똑같은 주소)
+import { setupCableCarPanel } from './mqtt.js?v=20261215a';   // ?v=… : 고친 파일을 브라우저가 새로 받게 하는 표시
+import { tagGame } from './tag.js?v=20261215a';            // 사색의 광장 술래잡기 (scene.js와 똑같은 주소)
+import { soccerGame } from './soccer.js?v=20261215a';      // 버지니아 비치 미니 축구 (scene.js와 똑같은 주소)
 
 // ───────── 1. 설정값 (숫자를 바꾸며 실험하는 곳) ─────────
 const EARTH_RADIUS = 1;          // 지구 반지름. 모든 크기의 기준

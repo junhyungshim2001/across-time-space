@@ -26,7 +26,7 @@ function createControl() {
     const bar = $('modeBar');
     if (!bar) return;
     bar.hidden = !shown;
-    for (const button of bar.querySelectorAll('button')) button.classList.toggle('on', button.dataset.mode === mode);
+    for (const button of bar.querySelectorAll('button[data-mode]')) button.classList.toggle('on', button.dataset.mode === mode);
     for (const pad of document.querySelectorAll('.pad')) {
       pad.hidden = !shown || mode !== 'sim';
       for (const key of pad.querySelectorAll('button')) key.classList.toggle('on', held.has(key.dataset.code));
@@ -90,7 +90,7 @@ function createControl() {
     key.addEventListener('lostpointercapture', release);
     key.addEventListener('contextmenu', event => event.preventDefault());
   }
-  for (const button of document.querySelectorAll('#modeBar button')) {
+  for (const button of document.querySelectorAll('#modeBar button[data-mode]')) {
     button.addEventListener('click', () => { setMode(button.dataset.mode, true); button.blur(); });
   }
   setInterval(() => { if (shown) paint(); }, 500);   // "센서 신호 없음" 글자를 최신으로

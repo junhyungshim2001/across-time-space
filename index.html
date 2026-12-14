@@ -301,6 +301,7 @@
     <!-- 케이블카에만 쓰는 것들: 샌프란 장면에서만 보입니다 -->
     <div id="carOnly" hidden>
       <button id="resetBtn" type="button">케이블카 원위치</button>
+      <button type="button" class="zeroBtn" title="MPU6050을 평평하게 든 채로 누르면, 지금 자세를 0으로 다시 잡습니다">MPU 평평 맞추기</button>
       <div class="line"><span class="tagPhone">폰</span><b id="phoneState">정지 · 0% · 0개</b></div>
       <div class="line"><span class="tagMpu">MPU6050</span><b id="mpuState">정지 · 0% · 0개</b></div>
       <small>폰에서 열 조종기 (같은 서버·계정, 폰 ID 입력)</small>
@@ -416,6 +417,7 @@
   <button type="button" data-mode="sensor">센서<small>MPU6050 · 폰</small></button>
   <button type="button" data-mode="sim">시뮬레이션<small>키보드 · 화면 버튼</small></button>
   <em id="modeNote"></em>
+  <button type="button" class="zeroBtn" title="MPU6050을 평평하게 든 채로 누르면, 지금 자세를 0으로 다시 잡습니다">MPU 평평 맞추기</button>
 </div>
 <div class="pad left" hidden>
   <span>왼쪽 화면 · W A S D</span>
@@ -437,6 +439,6 @@
 </div>
 
 <!-- ?v=… 는 파일을 고쳤다는 표시입니다. 숫자가 바뀌면 브라우저가 예전에 받아 둔 파일 대신 새 파일을 받습니다 -->
-<script type="module" src="./js/globe.js?v=20261214m"></script>
+<script type="module" src="./js/globe.js?v=20261215a"></script>
 </body>
 </html>
