@@ -40,7 +40,8 @@ function readForm() {
 }
 
 // onPlace(장소 id): 지구본에서 도착 신호가 오면 부르는 함수. 장소 이름을 돌려줍니다 (모르는 id면 null).
-export function setupCableCarPanel(cableCars, onPlace = () => null) {
+// onSensor(key, data): 폰·MPU6050의 센서 값을 다른 게임(술래잡기)에도 넘겨 줄 때 부르는 함수.
+export function setupCableCarPanel(cableCars, onPlace = () => null, onSensor = () => {}) {
   let client = null;
   let placeCount = 0;                                 // 지구본에서 받은 도착 신호 수
   let ledTopic = null;                                // 전구 색을 보낼 주소 (연결하면 정해짐)
@@ -118,6 +119,7 @@ export function setupCableCarPanel(cableCars, onPlace = () => null) {
       received[key]++;
       if (Number.isFinite(data.t)) latency[key] = Date.now() - data.t;
       cableCars.handleSensor(key, data);
+      onSensor(key, data);                             // 같은 값을 술래잡기에도 보냅니다
     });
   });
 

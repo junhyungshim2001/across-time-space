@@ -2,11 +2,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createPlaceScenes } from './scene.js?v=20261214h';
+import { createPlaceScenes } from './scene.js?v=20261214j';
 import { setupMemory } from './memory.js?v=20261214c';
 import { cableCars } from './cablecar.js?v=20261214d';
 import { setupClockPanel, LED_HEX } from './clock.js?v=20261214b';
-import { setupCableCarPanel } from './mqtt.js?v=20261214d';   // ?v=… : 고친 파일을 브라우저가 새로 받게 하는 표시
+import { setupCableCarPanel } from './mqtt.js?v=20261214e';   // ?v=… : 고친 파일을 브라우저가 새로 받게 하는 표시
+import { tagGame } from './tag.js?v=20261214i';            // 사색의 광장 술래잡기 (scene.js와 똑같은 주소)
+import { soccerGame } from './soccer.js?v=20261214j';      // 버지니아 비치 미니 축구 (scene.js와 똑같은 주소)
 
 // ───────── 1. 설정값 (숫자를 바꾸며 실험하는 곳) ─────────
 const EARTH_RADIUS = 1;          // 지구 반지름. 모든 크기의 기준
@@ -245,7 +247,10 @@ const sfPanel = document.getElementById('sfPanel');   // 기기 연결 화면 (�
 const carOnly = document.getElementById('carOnly');   // 그 안에서 케이블카에만 쓰는 부분
 const tryBox = document.getElementById('tryBox');     // "장비 없이 케이블카 움직여 보기" 버튼 (샌프란 장면에서만 보임)
 // 연결 화면을 준비합니다. 실물 지구본에서 도착 신호가 오면 arriveFromDevice(장소 id)를 부릅니다
-const carPanel = setupCableCarPanel(cableCars, id => arriveFromDevice(id));
+const tagBox = document.getElementById('tagBox');     // 술래잡기 시작 버튼 상자 (사색의 광장에서만 보임)
+const socBox = document.getElementById('socBox');     // 축구 시작 버튼 상자 (버지니아 비치에서만 보임)
+const carPanel = setupCableCarPanel(cableCars, id => arriveFromDevice(id),
+  (key, data) => { tagGame.handleSensor(key, data); soccerGame.handleSensor(key, data); });    // 폰·MPU6050의 기울기를 술래잡기·축구 캐릭터에도 보냅니다
 const speedValue = document.getElementById('speedValue');
 // 세 곳의 시간과 전구 색 (clock.js). 색이 정해질 때마다 지구본 위 점을 그 색으로 칠하고,
 // 같은 값을 MQTT로 실물 지구본에 보냅니다. 연결 전이면 화면에만 나타납니다.
@@ -291,6 +296,8 @@ async function openPlace(place) {
   sfPanel.hidden = place.id !== 'sf';                // 장면 안에서는 샌프란에서만 연결 화면을 보여 줍니다
   carOnly.hidden = place.id !== 'sf';                // 케이블카 버튼과 상태도 샌프란에서만
   tryBox.hidden = place.id !== 'sf';
+  tagBox.hidden = place.id !== 'sasaek';
+  socBox.hidden = place.id !== 'virginia';
   loadBar.hidden = false;
   loadFill.style.width = '0%';
   placeName.textContent = place.name;
@@ -326,6 +333,8 @@ function backToGlobe() {
   sfPanel.hidden = false;                             // 지구본 화면에서는 연결 화면이 다시 보입니다
   carOnly.hidden = true;
   tryBox.hidden = true;
+  tagBox.hidden = true;
+  socBox.hidden = true;
   carPanel.stopSimulation();
   cableCars.reset();                                  // 장면을 나가면 케이블카 두 대를 출발점으로 돌려놓습니다 (다시 들어오면 처음 자리에서 시작)
   loadBar.hidden = true;

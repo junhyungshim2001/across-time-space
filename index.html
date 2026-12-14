@@ -74,13 +74,41 @@
   @keyframes gamePop { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(26px); } }
   #gameBig { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 6; font-size: 120px; font-weight: bold;
     color: #fff; text-shadow: 0 4px 24px rgba(0, 0, 0, 0.8); pointer-events: none; }
-  #gameResult { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 7; text-align: center; min-width: 280px;
+  #gameResult, #tagResult, #socResult { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 7; text-align: center; min-width: 280px;
     padding: 22px 28px; border-radius: 16px; background: rgba(6, 11, 18, 0.94); border: 1px solid #ffd24a; }
-  #gameResult small { color: #8fa6b8; }
-  #gameResult h2 { margin: 6px 0 8px; font-size: 32px; }
-  #gameResult p { margin: 0 0 16px; font-size: 16px; color: #e6eef5; }
-  #gameResult button { font: inherit; font-size: 13px; margin: 0 4px; padding: 7px 16px; border-radius: 8px; cursor: pointer;
+  #gameResult small, #tagResult small, #socResult small { color: #8fa6b8; }
+  #gameResult h2, #tagResult h2, #socResult h2 { margin: 6px 0 8px; font-size: 32px; }
+  #gameResult p, #tagResult p, #socResult p { margin: 0 0 16px; font-size: 16px; color: #e6eef5; }
+  #gameResult button, #tagResult button, #socResult button { font: inherit; font-size: 13px; margin: 0 4px; padding: 7px 16px; border-radius: 8px; cursor: pointer;
     background: transparent; color: #ffd24a; border: 1px solid #ffd24a; }
+  /* 술래잡기 (사색의 광장). 글자와 상태는 js/tag.js가 씁니다 */
+  #tagBox, #socBox { position: fixed; right: 20px; top: 70px; width: 250px; max-width: calc(100vw - 40px); box-sizing: border-box; z-index: 4;
+    padding: 12px 14px; border-radius: 14px; background: rgba(6, 11, 18, 0.82); border: 1px solid #23323f; font-size: 12px; color: #8fa6b8; }
+  #tagBox button, #socBox button { display: block; width: 100%; padding: 10px; border-radius: 8px; font: inherit; font-size: 13px; font-weight: bold; cursor: pointer;
+    background: #ff5a5a; color: #fff; border: 1px solid #ff5a5a; }
+  #tagBox small, #socBox small { display: block; margin: 8px 0 0; line-height: 1.5; }
+  #tagBox .line, #socBox .line { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
+  #tagBox .line b, #socBox .line b { color: #e6eef5; font-weight: normal; text-align: right; }
+  @media (max-width: 720px) { #tagBox, #socBox { top: 122px; } }
+  body.game-split #tagBox, body.game-split #socBox { display: none !important; }
+  #socBox button { background: #1fa868; border-color: #1fa868; }   /* 축구 (버지니아 비치). 글자와 상태는 js/soccer.js가 씁니다 */
+  #tagHud, #socHud { position: fixed; left: 0; right: 0; top: 14px; z-index: 6; pointer-events: none; }
+  #tagHud .side, #tagHud .clock, #socHud .side, #socHud .clock { position: absolute; top: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center;
+    min-width: 74px; padding: 8px 16px; border-radius: 14px; background: rgba(6, 11, 18, 0.82); border: 1px solid #23323f; white-space: nowrap; }
+  #tagHud .left, #socHud .left { left: 25%; }
+  #tagHud .right, #socHud .right { left: 75%; }
+  #tagHud .clock, #socHud .clock { left: 50%; color: #e6eef5; }
+  #tagHud span, #socHud span { font-size: 11px; opacity: 0.85; }
+  #tagHud b, #socHud b { font-size: 26px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  #tagHud em, #socHud em { font-style: normal; font-size: 12px; font-weight: bold; margin-top: 3px; color: #ffd24a; }
+  #tagQuit, #socQuit { pointer-events: auto; margin-top: 4px; font: inherit; font-size: 11px; padding: 3px 10px; border-radius: 6px; cursor: pointer;
+    background: transparent; color: #8fa6b8; border: 1px solid #3a4c5c; }
+  .tagBanner { position: fixed; top: 24%; transform: translateX(-50%); z-index: 6; font-size: 26px; font-weight: bold; white-space: nowrap;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9); pointer-events: none; }
+  /* 상대 위치를 알려 주는 작은 삼각형(▼). 화면 밖이면 가장자리에서 그쪽을 가리킵니다 */
+  .tagMark { position: fixed; z-index: 5; width: 0; height: 0; pointer-events: none; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.9));
+    border-left: 9px solid transparent; border-right: 9px solid transparent; border-top: 15px solid currentColor; }
+  .tagMark.edge { border-left-width: 12px; border-right-width: 12px; border-top-width: 20px; }
   #tryBox .rule { margin: 10px 0 8px; padding-top: 8px; border-top: 1px solid #23323f; font-size: 11px; color: #5f7486; }
   #sfPanel .pair { display: flex; gap: 8px; }
   #sfPanel .pair > div { flex: 1; min-width: 0; }
@@ -308,9 +336,59 @@
   <button id="gameAgain" type="button">다시 하기</button>
   <button id="gameClose" type="button">닫기</button>
 </div>
+<!-- 술래잡기 (사색의 광장에서만 보입니다). 글자와 동작은 js/tag.js가 맡습니다 -->
+<div id="tagBox" hidden>
+  <button id="tagBtn" type="button">술래잡기 시작 (60초)</button>
+  <small>술래와 도망자는 무작위로 정해져요. 코인을 먹으면 달리기가 빨라집니다. 술래가 1분 안에 잡으면 술래 승리, 못 잡으면 도망자 승리!</small>
+  <div class="line"><span class="tagMpu">MPU6050</span><b id="tagIn_mpu">신호 없음</b></div>
+  <div class="line"><span class="tagPhone">폰</span><b id="tagIn_phone">신호 없음</b></div>
+  <small>기기 없이 해 보기: 왼쪽 화면 W A S D · 오른쪽 화면 방향키</small>
+</div>
+<!-- 왼쪽 화면 = MPU6050, 오른쪽 화면 = 폰 -->
+<div id="tagHud" hidden>
+  <div class="side left"><span>MPU6050</span><b id="tagRole_mpu">술래</b><em id="tagStat_mpu">속도 1.0 · 코인 0</em></div>
+  <div class="clock"><span>남은 시간</span><b id="tagTime">60</b><button id="tagQuit" type="button">그만하기</button></div>
+  <div class="side right"><span>폰</span><b id="tagRole_phone">도망자</b><em id="tagStat_phone">속도 1.0 · 코인 0</em></div>
+</div>
+<div id="tagBanner_mpu" class="tagBanner" style="left:25%" hidden></div>
+<div id="tagBanner_phone" class="tagBanner" style="left:75%" hidden></div>
+<div id="tagMark_mpu" class="tagMark" hidden></div>
+<div id="tagMark_phone" class="tagMark" hidden></div>
+<div id="tagResult" hidden>
+  <small>게임 끝</small>
+  <h2 id="tagWinner"></h2>
+  <p id="tagFinal"></p>
+  <button id="tagAgain" type="button">다시 하기</button>
+  <button id="tagClose" type="button">닫기</button>
+</div>
+<!-- 미니 축구 (버지니아 비치에서만 보입니다). 글자와 동작은 js/soccer.js가 맡습니다 -->
+<div id="socBox" hidden>
+  <button id="socBtn" type="button">축구 시작 (먼저 2골)</button>
+  <small>시작하면 코트와 공이 나타나요. 공에 몸을 대면 그 방향으로 튕기고, 계속 달리면 몰고 갈 수 있어요. 아웃은 없고 벽에 맞으면 튕깁니다. 먼저 2골을 넣으면 승리!</small>
+  <div class="line"><span class="tagMpu">MPU6050</span><b id="socIn_mpu">신호 없음</b></div>
+  <div class="line"><span class="tagPhone">폰</span><b id="socIn_phone">신호 없음</b></div>
+  <small>기기 없이 해 보기: 왼쪽 화면 W A S D · 오른쪽 화면 방향키</small>
+</div>
+<!-- 왼쪽 화면 = MPU6050 (오른쪽 골대로 공격), 오른쪽 화면 = 폰 (왼쪽 골대로 공격) -->
+<div id="socHud" hidden>
+  <div class="side left" style="color:#6fe3ff"><span>MPU6050</span><b id="socScore_mpu">0</b><em>오른쪽 골대로 →</em></div>
+  <div class="clock"><span>먼저 2골</span><b>:</b><button id="socQuit" type="button">그만하기</button></div>
+  <div class="side right" style="color:#ffd24a"><span>폰</span><b id="socScore_phone">0</b><em>← 왼쪽 골대로</em></div>
+</div>
+<div id="socBanner_mpu" class="tagBanner" style="left:25%" hidden></div>
+<div id="socBanner_phone" class="tagBanner" style="left:75%" hidden></div>
+<div id="socMark_mpu" class="tagMark" style="color:#ffffff" hidden></div>
+<div id="socMark_phone" class="tagMark" style="color:#ffffff" hidden></div>
+<div id="socResult" hidden>
+  <small>경기 끝</small>
+  <h2 id="socWinner"></h2>
+  <p id="socFinal"></p>
+  <button id="socAgain" type="button">다시 하기</button>
+  <button id="socClose" type="button">닫기</button>
+</div>
 <div id="sceneHint" hidden>떠 있는 폴라로이드 카메라를 누르면 추억 사진이 열립니다</div>
 
 <!-- ?v=… 는 파일을 고쳤다는 표시입니다. 숫자가 바뀌면 브라우저가 예전에 받아 둔 파일 대신 새 파일을 받습니다 -->
-<script type="module" src="./js/globe.js?v=20261214h"></script>
+<script type="module" src="./js/globe.js?v=20261214j"></script>
 </body>
 </html>

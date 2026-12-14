@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>캐릭터 미리보기 · Across Time &amp; Space</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1016; color: #e6eef5; font-family: system-ui, 'Malgun Gothic', sans-serif; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #bar { position: fixed; left: 0; right: 0; top: 14px; display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
+  #bar button { font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 10px; cursor: pointer; background: #16212c; color: #e6eef5; border: 1px solid #2c3d4d; }
+  #bar button.on { background: #ffd24a; color: #1a1300; border-color: #ffd24a; font-weight: bold; }
+  #info { position: fixed; left: 0; right: 0; bottom: 14px; text-align: center; font-size: 13px; color: #8fa6b8; }
+  .tag { position: fixed; transform: translate(-50%, 0); font-size: 12px; padding: 3px 9px; border-radius: 8px; background: rgba(6, 11, 18, 0.82); border: 1px solid #23323f; white-space: pre; text-align: center; line-height: 1.4; pointer-events: none; }
+</style>
+</head>
+<body>
+<!-- 게임에 넣기 전에 캐릭터 네 개와 동작(대기, 걷기, 달리기)을 확인하는 페이지입니다. -->
+<div id="bar">
+  <button data-clip="Idle">대기</button>
+  <button data-clip="Walk">걷기</button>
+  <button data-clip="Run" class="on">달리기</button>
+  <button id="spin">돌려 보기</button>
+</div>
+<div id="info">불러오는 중…</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// 캐릭터 네 개. 파일 하나에 모양, 뼈대, 동작 세 개(Idle, Walk, Run)가 들어 있습니다.
+const CHARACTERS = [
+  { file: 'curly_city',  label: '곱슬머리\n사색의 광장용' },
+  { file: 'polo_city',   label: '검은 머리\n사색의 광장용' },
+  { file: 'curly_beach', label: '곱슬머리\n버지니아 비치용' },
+  { file: 'polo_beach',  label: '검은 머리\n버지니아 비치용' },
+];
+const GAP = 1.0;                       // 캐릭터 사이 간격 (캐릭터 키가 1)
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0b1016');
+const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 100);
+camera.position.set(0, 0.9, 5.2);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.5, 0);
+scene.add(new THREE.HemisphereLight('#ffffff', '#6b7785', 2.2));
+const sun = new THREE.DirectionalLight('#ffffff', 1.6);
+sun.position.set(2, 4, 3);
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(3.2, 48), new THREE.MeshBasicMaterial({ color: '#16212c' }));
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+
+const actors = [];                     // { root, mixer, actions, tag, report }
+let current = 'Run';
+let spinning = false;
+
+function play(name) {
+  current = name;
+  for (const actor of actors) {
+    for (const [clip, action] of Object.entries(actor.actions)) {
+      if (clip === name) action.reset().fadeIn(0.2).play();   // 0.2초 동안 부드럽게 바꿉니다
+      else action.fadeOut(0.2);
+    }
+  }
+  for (const button of document.querySelectorAll('#bar button[data-clip]')) button.classList.toggle('on', button.dataset.clip === name);
+}
+
+const loader = new GLTFLoader();
+const started = performance.now();
+const results = await Promise.all(CHARACTERS.map((info, index) => {
+  const t0 = performance.now();
+  return loader.loadAsync(`./assets/characters/${info.file}.glb`).then(gltf => {
+    const root = gltf.scene;
+    root.position.x = (index - (CHARACTERS.length - 1) / 2) * GAP;
+    scene.add(root);
+    const mixer = new THREE.AnimationMixer(root);          // 유니티의 Animator와 같은 역할
+    const actions = {};
+    for (const clip of gltf.animations) actions[clip.name] = mixer.clipAction(clip);
+    const tag = document.createElement('div');
+    tag.className = 'tag';
+    tag.textContent = info.label;
+    document.body.append(tag);
+    actors.push({ root, mixer, actions, tag });
+    return { file: info.file, ms: Math.round(performance.now() - t0), clips: Object.keys(actions) };
+  }, error => ({ file: info.file, error: String(error.message || error) }));
+}));
+play(current);
+const loaded = results.filter(r => !r.error);
+document.getElementById('info').textContent =
+  `${loaded.length}개 불러옴 · ${Math.round(performance.now() - started)}ms · 마우스로 끌면 시점이 돌아갑니다` +
+  (loaded.length < results.length ? ` · 없는 파일: ${results.filter(r => r.error).map(r => r.file).join(', ')}` : '');
+window.__chars = { results, actors, play };
+
+for (const button of document.querySelectorAll('#bar button[data-clip]')) button.addEventListener('click', () => play(button.dataset.clip));
+document.getElementById('spin').addEventListener('click', event => {
+  spinning = !spinning;
+  event.currentTarget.classList.toggle('on', spinning);
+});
+
+const clock = new THREE.Clock();
+const spot = new THREE.Vector3();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  const width = innerWidth, height = innerHeight;
+  if (renderer.domElement.width !== Math.floor(width * renderer.getPixelRatio()) || renderer.domElement.height !== Math.floor(height * renderer.getPixelRatio())) {
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    // 좁은 화면에서도 네 캐릭터가 다 보이게 카메라를 뒤로 뺍니다
+    const halfRow = CHARACTERS.length * GAP / 2 + 0.2;
+    const need = halfRow / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+    camera.position.set(0, 0.9, Math.max(5.2, need));
+  }
+  for (const actor of actors) {
+    actor.mixer.update(dt);                                // 동작을 dt만큼 앞으로 돌립니다
+    if (spinning) actor.root.rotation.y += dt * 1.2;
+    spot.set(actor.root.position.x, -0.06, 0).project(camera);
+    actor.tag.style.left = `${(spot.x * 0.5 + 0.5) * width}px`;
+    actor.tag.style.top = `${(-spot.y * 0.5 + 0.5) * height}px`;
+  }
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

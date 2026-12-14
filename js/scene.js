@@ -6,6 +6,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
 import { cableCars, ROUTE, routePosition } from './cablecar.js?v=20261214d';   // globe.js와 똑같은 주소여야 같은 케이블카를 함께 씁니다
 import { ringGame } from './game.js?v=20261214h';        // 샌프란 링 게임 (링 띄우기, 점수, 30초)
+import { tagGame } from './tag.js?v=20261214i';          // 사색의 광장 술래잡기 (globe.js와 똑같은 주소여야 같은 게임을 씁니다)
+import { soccerGame } from './soccer.js?v=20261214j';    // 버지니아 비치 미니 축구 (globe.js와 똑같은 주소)
 
 // 장소별 설정. 카메라 값은 화면을 보며 맞추는 숫자입니다.
 const PLACE_SCENES = {
@@ -27,6 +29,7 @@ const PLACE_SCENES = {
     cameraTarget: [5.7, 0, 24.6],
     flipUpsideDown: false,               // 이 파일은 이미 바로 서 있습니다 (돌리면 거꾸로 보임)
     polaroid: { position: [9.13, 2.96, 40.65], size: 0.6 },   // "We ♥ KHU" 문구 왼쪽 위
+    tagGame: true,                       // 술래잡기 캐릭터 두 명을 함께 올립니다
   },
   virginia: {
     splat: './assets/virginia.spz',
@@ -36,6 +39,7 @@ const PLACE_SCENES = {
     cameraTarget: [3.9, -0.45, 7],
     flipUpsideDown: false,               // 이 파일은 바로 서 있습니다
     polaroid: { position: [2.7, -0.63, 12], size: 0.45 },
+    soccerGame: true,                    // 미니 축구 캐릭터 두 명을 함께 올립니다 (코트와 공은 게임을 시작하면 나타남)
   },
 };
 
@@ -153,6 +157,7 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
   let speedScale = 1;       // 화면의 속도 버튼으로 바꾸는 배수
 
   function walk(dt) {
+    if (splitOn) { pressed.clear(); return; }      // 게임 중(반반 화면)에는 키보드가 캐릭터를 움직입니다
     if (pressed.size === 0) return;
     camera.getWorldDirection(forward);            // 카메라가 보는 방향
     forward.y = 0;                                // 위아래 성분을 빼서 땅과 나란하게
@@ -177,6 +182,8 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
   let splat = null;         // 지금 장면의 스플랫
   let extras = [];          // 케이블카처럼 함께 올린 물체들
   let hasCableCars = false; // 지금 장면에 케이블카가 있는가
+  let hasTag = false;       // 지금 장면에 술래잡기 캐릭터가 있는가
+  let hasSoccer = false;    // 지금 장면에 축구 캐릭터가 있는가
   let openToken = 0;        // 불러오는 도중 닫았을 때, 늦게 도착한 결과를 버리기 위한 번호
   let polaroid = null;      // 지금 장면에 놓인 폴라로이드 카메라
   let polaroidTime = 0;
@@ -189,7 +196,7 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
     if (!openId || !polaroid) return false;
     const rect = canvas.getBoundingClientRect();
     pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
-    if (ringGame.split) return false;               // 게임 중(반반 화면)에는 폴라로이드를 누를 수 없습니다
+    if (ringGame.split || tagGame.split || soccerGame.split) return false;   // 게임 중(반반 화면)에는 폴라로이드를 누를 수 없습니다
     raycaster.setFromCamera(pointer, camera);
     return raycaster.intersectObjects(polaroid.userData.targets, false).length > 0;
   }
@@ -246,6 +253,22 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
         hasCableCars = true;
       }));
     }
+    if (config.tagGame) {
+      jobs.push(tagGame.load().then(tagGroup => {
+        if (token !== openToken) return;
+        extras.push(tagGroup);
+        scene.add(tagGroup);
+        hasTag = true;
+      }));
+    }
+    if (config.soccerGame) {
+      jobs.push(soccerGame.load().then(soccerGroup => {
+        if (token !== openToken) return;
+        extras.push(soccerGroup);
+        scene.add(soccerGroup);
+        hasSoccer = true;
+      }));
+    }
     if (config.polaroid) {
       jobs.push(loadPolaroid().then(object => {
         if (token !== openToken) return;
@@ -271,6 +294,8 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
     polaroid = null;
     canvas.style.cursor = '';
     if (hasCableCars) { ringGame.stop(); cableCars.stopSimulation(); hasCableCars = false; }   // 장면을 나가면 게임을 끄고 차를 세웁니다
+    if (hasTag) { tagGame.stop(); hasTag = false; }
+    if (hasSoccer) { soccerGame.stop(); hasSoccer = false; }
     controls.enabled = false;
     openId = null;
   }
@@ -291,14 +316,19 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
       polaroid.userData.spinner.rotation.y = polaroidTime * 0.7;
       polaroid.position.y = polaroid.userData.baseY + Math.sin(polaroidTime * 1.6) * 0.06 * polaroid.scale.y;
     }
-    if (hasCableCars && ringGame.split) { renderSplit(); return; }   // 게임 중에는 화면을 반으로 나눠 그립니다
+    if (hasTag) tagGame.update(realElapsed);        // 술래잡기: 캐릭터를 움직이고 잡았는지 봅니다
+    if (hasSoccer) soccerGame.update(realElapsed);  // 축구: 캐릭터와 공을 움직이고 골인지 봅니다
+    if (hasCableCars && ringGame.split) { renderSplit(placeRingView); return; }   // 게임 중에는 화면을 반으로 나눠 그립니다
+    if (hasTag && tagGame.split) { renderSplit(tagGame.placeCamera, tagGame.placeMarkers); return; }
+    if (hasSoccer && soccerGame.split) { renderSplit(soccerGame.placeCamera, soccerGame.placeMarkers); return; }
     if (splitOn) endSplit();
     controls.update();
     renderer.render(scene, camera);
   }
 
-  // ───────── 링 게임 중 반반 화면 ─────────
-  // 카메라 두 대가 각자 케이블카 한 대를 뒤에서 따라갑니다. 숫자를 바꾸면 보는 각도가 바뀝니다.
+  // ───────── 게임 중 반반 화면 ─────────
+  // 카메라 두 대가 각자 한 명(케이블카 한 대, 캐릭터 한 명)을 뒤에서 따라갑니다.
+  // 아래 숫자는 링 게임의 카메라입니다. 숫자를 바꾸면 보는 각도가 바뀝니다. (술래잡기의 카메라 숫자는 tag.js에 있습니다)
   const FOLLOW_BACK = 1.5;      // 차 뒤로 얼마나 떨어질지
   const FOLLOW_UP = 0.8;        // 차 위로 얼마나 올라갈지
   const FOLLOW_AHEAD = 1.5;     // 차 앞 어디를 바라볼지 (멀수록 먼 곳을 봅니다)
@@ -309,7 +339,21 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
   let splitOn = false;
   let radialBefore = true;
 
-  function renderSplit() {
+  // 링 게임: index번째 화면의 카메라를 그 차선의 케이블카 뒤에 놓습니다
+  function placeRingView(index, view) {
+    const car = [...cableCars.cars].sort((a, b) => a.x - b.x)[index];   // 왼쪽 차선의 차가 왼쪽 화면
+    routePosition(car.p, car.x, view.position);     // 차의 자리에서
+    followTarget.copy(view.position);
+    view.position.y += FOLLOW_UP + FOLLOW_BACK * slope;   // 위로, 그리고 언덕 위쪽(뒤)으로 물러납니다
+    view.position.z += FOLLOW_BACK;
+    followTarget.y -= FOLLOW_AHEAD * slope;         // 차보다 앞(언덕 아래)을 바라봅니다
+    followTarget.z -= FOLLOW_AHEAD;
+    view.lookAt(followTarget);
+  }
+
+  // placeView(index, 카메라): 게임마다 다른 "카메라를 어디에 둘지"를 정하는 함수
+  // afterViews(카메라들, 화면 반의 너비, 높이): 다 그린 뒤 한 번 부릅니다 (술래잡기의 상대 위치 표시)
+  function renderSplit(placeView, afterViews) {
     if (!splitOn) {
       splitOn = true;
       controls.enabled = false;                     // 게임 중에는 마우스로 시점을 돌리지 않습니다
@@ -321,17 +365,9 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
     }
     renderer.getSize(canvasSize);
     const half = canvasSize.x / 2;
-    const lanes = [...cableCars.cars].sort((a, b) => a.x - b.x);   // 왼쪽 차선의 차가 왼쪽 화면
     renderer.setScissorTest(true);                  // 정해 준 네모 안에만 그리게 합니다
-    lanes.forEach((car, index) => {
-      const view = followCameras[index];
-      routePosition(car.p, car.x, view.position);   // 차의 자리에서
-      followTarget.copy(view.position);
-      view.position.y += FOLLOW_UP + FOLLOW_BACK * slope;   // 위로, 그리고 언덕 위쪽(뒤)으로 물러납니다
-      view.position.z += FOLLOW_BACK;
-      followTarget.y -= FOLLOW_AHEAD * slope;       // 차보다 앞(언덕 아래)을 바라봅니다
-      followTarget.z -= FOLLOW_AHEAD;
-      view.lookAt(followTarget);
+    followCameras.forEach((view, index) => {
+      placeView(index, view);
       view.aspect = half / canvasSize.y;
       view.updateProjectionMatrix();
       renderer.setViewport(index * half, 0, half, canvasSize.y);
@@ -339,6 +375,7 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
       renderer.render(scene, view);
     });
     renderer.setScissorTest(false);
+    afterViews?.(followCameras, half, canvasSize.y);
   }
 
   function endSplit() {
