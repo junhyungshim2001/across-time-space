@@ -75,11 +75,13 @@ function createCableCars() {
     speed: 0,                   // 마지막으로 받은 센서 속도 (-1 ~ 1)
     lastSensorAt: -Infinity,    // 마지막 센서 신호를 받은 시각
     simTime: 0,                 // 자동 시뮬레이션용 시간
+    manualSpeed: 0,             // 키보드 · 화면 버튼으로 정한 속도 (-1 ~ 1)
     object: null,               // 화면의 3D 물체
     mixer: null,                // 모델에 애니메이션이 있을 때만 사용
   }));
   const byKey = Object.fromEntries(cars.map(car => [car.key, car]));
   let simulating = false;
+  let manual = false;           // true면 센서 대신 키보드 · 화면 버튼으로 움직입니다 (링 게임의 시뮬레이션 모드)
   let group = null;             // 두 대를 담는 묶음 (한 번 불러오면 다시 씁니다)
   let loading = null;
 
@@ -122,7 +124,7 @@ function createCableCars() {
   function handleSensor(key, data) {
     const car = byKey[key];
     if (!car) return;
-    if (simulating || document.hidden) return;              // 시뮬레이션과 실제 조종은 섞지 않습니다
+    if (simulating || manual || document.hidden) return;    // 시뮬레이션과 실제 조종은 섞지 않습니다
     if (data.active === false) {                            // "멈춤" 신호
       car.speed = 0; car.lastSensorAt = performance.now(); return;
     }
@@ -139,6 +141,18 @@ function createCableCars() {
     }
   }
 
+  // 키보드 조종을 켜고 끕니다. 켜면 센서 값은 받지 않습니다.
+  function setManual(on) {
+    if (manual === on) return;
+    manual = on;
+    stopSensors();
+    for (const car of cars) car.manualSpeed = 0;
+  }
+  function setManualSpeed(key, speed) {
+    const car = byKey[key];
+    if (car) car.manualSpeed = Math.max(-1, Math.min(1, speed || 0));
+  }
+
   function startSimulation() {
     stopSensors();
     // 지금 위치에서 자연스럽게 이어지도록 시작 시간을 거꾸로 계산합니다
@@ -149,11 +163,13 @@ function createCableCars() {
 
   function reset() {
     stopSimulation();
+    setManual(false);
     for (const car of cars) car.p = 0;
   }
 
   // 지금 실제로 적용되는 속도. 신호가 1초 넘게 끊겼거나 창이 가려지면 0입니다.
   function liveSpeed(car) {
+    if (manual) return document.hidden ? 0 : car.manualSpeed;
     const fresh = performance.now() - car.lastSensorAt < SENSOR_TIMEOUT_MS;
     return !document.hidden && fresh ? car.speed : 0;
   }
@@ -184,7 +200,7 @@ function createCableCars() {
   }
 
   return {
-    load, handleSensor, stopSensors, startSimulation, stopSimulation, reset, update, status,
+    load, handleSensor, stopSensors, startSimulation, stopSimulation, reset, update, status, setManual, setManualSpeed,
     get simulating() { return simulating; },
     cars,                                       // 콘솔에서 값을 들여다볼 때 씁니다
   };

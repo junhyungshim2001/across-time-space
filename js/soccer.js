@@ -7,6 +7,7 @@
 //   SetActive(true)       → props.visible      : 게임을 시작하면 코트·골대·공이 나타납니다
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { control } from './control.js?v=20261214m';   // 조종 방식: 센서 / 시뮬레이션 (모든 파일이 똑같은 주소를 써야 같은 것을 봅니다)
 
 // ───────── 게임 규칙 (숫자만 바꾸면 느낌이 바뀝니다) ─────────
 const GOALS_TO_WIN = 2;           // 먼저 이만큼 넣으면 승리
@@ -258,23 +259,15 @@ function createSoccerGame() {
     player.sensor.at = now;
   }
 
-  const held = new Set();                             // 지금 눌려 있는 키
-  window.addEventListener('keydown', event => {
-    if (!active() || !GAME_KEYS.has(event.code)) return;
-    if (event.target instanceof HTMLInputElement) return;
-    held.add(event.code);
-    event.preventDefault();
-  });
-  window.addEventListener('keyup', event => held.delete(event.code));
-  window.addEventListener('blur', () => held.clear());
 
-  // 이 플레이어의 지금 입력 (x: 오른쪽 +, y: 앞 +). 키를 누르고 있으면 키보드가, 아니면 센서가 정합니다.
+  // 이 플레이어의 지금 입력 (x: 오른쪽 +, y: 앞 +). 시뮬레이션 모드면 키보드 · 화면 버튼이, 센서 모드면 센서가 정합니다.
   function readInput(player, out) {
-    const k = player.keys;
-    out.x = (held.has(k.right) ? 1 : 0) - (held.has(k.left) ? 1 : 0);
-    out.y = (held.has(k.up) ? 1 : 0) - (held.has(k.down) ? 1 : 0);
-    if (out.x === 0 && out.y === 0 && performance.now() - player.sensor.at < SENSOR_TIMEOUT_MS) {
+    if (control.mode === 'sim') {
+      control.axis(player.key === 'mpu' ? 'left' : 'right', out);    // 왼쪽 화면: W A S D, 오른쪽 화면: 방향키
+    } else if (performance.now() - player.sensor.at < SENSOR_TIMEOUT_MS) {
       out.x = player.sensor.x; out.y = player.sensor.y;
+    } else {
+      out.x = 0; out.y = 0;                             // 신호가 끊기면 멈춥니다
     }
     const size = Math.hypot(out.x, out.y);
     if (size > 1) { out.x /= size; out.y /= size; }   // 대각선으로 가도 더 빠르지 않게
@@ -310,7 +303,6 @@ function createSoccerGame() {
   const active = () => state === 'countdown' || state === 'playing' || state === 'goal';
 
   function start() {
-    held.clear();
     for (const player of players) {
       player.score = 0;
       player.neutral = null; player.neutralSum = 0; player.neutralCount = 0;
@@ -330,14 +322,15 @@ function createSoccerGame() {
     if ($('socResult')) $('socResult').hidden = true;
     setButton(true);
     document.body.classList.add('game-split');        // 반반 화면: 다른 상자들을 숨깁니다 (index.html의 CSS)
+    control.show('all');                              // 조종 방식 토글과 화면 키패드
   }
 
   function leaveSplit() {
     document.body.classList.remove('game-split');
+    control.hide();
     showBig('');
     showBanners(null);
     hideMarkers();
-    held.clear();
     for (const player of players) { player.ring.visible = false; play(player, 'Idle'); }
     if ($('socHud')) $('socHud').hidden = true;
     setButton(false);

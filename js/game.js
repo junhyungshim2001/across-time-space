@@ -6,7 +6,8 @@
 //   OnTriggerEnter    → 직접 거리 비교     : 물리 엔진이 없어서 "차와 링의 거리"를 매번 계산합니다
 //   Canvas UI         → HTML 글자         : 점수와 시간은 3D가 아니라 index.html의 div입니다
 import * as THREE from 'three';
-import { cableCars, ROUTE, routePosition } from './cablecar.js?v=20261214d';   // scene.js와 똑같은 주소여야 같은 케이블카를 씁니다
+import { cableCars, ROUTE, routePosition } from './cablecar.js?v=20261214m';   // scene.js와 똑같은 주소여야 같은 케이블카를 씁니다
+import { control } from './control.js?v=20261214m';   // 조종 방식: 센서 / 시뮬레이션 (모든 파일이 똑같은 주소를 써야 같은 것을 봅니다)
 
 // ───────── 게임 규칙 (숫자만 바꾸면 난이도가 바뀝니다) ─────────
 const GAME_SECONDS = 30;          // 한 판의 길이
@@ -111,10 +112,12 @@ function createRingGame() {
     if ($('gameResult')) $('gameResult').hidden = true;
     if ($('gameBtn')) $('gameBtn').textContent = '게임 그만하기';
     document.body.classList.add('game-split');        // 반반 화면: 다른 상자들을 숨깁니다 (index.html의 CSS)
+    control.show('ud');                               // 조종 방식 토글과 화면 키패드 (링 게임은 위아래 키만)
   }
 
   function finish() {
     state = 'ended';
+    control.hide(); cableCars.setManual(false);
     clearRings();
     showBig('');
     document.body.classList.remove('game-split');     // 화면을 다시 하나로
@@ -134,6 +137,7 @@ function createRingGame() {
   // 게임을 완전히 끕니다 (그만하기 버튼, 결과 닫기, 장면에서 나갈 때)
   function stop() {
     state = 'idle';
+    control.hide(); cableCars.setManual(false);
     clearRings();
     showBig('');
     document.body.classList.remove('game-split');
@@ -146,6 +150,11 @@ function createRingGame() {
   function update(elapsed) {
     if (state === 'idle' || state === 'ended') return;
     const dt = Math.min(elapsed, 0.1);                // 창을 가렸다 돌아와도 시간이 한꺼번에 흐르지 않게
+
+    // 시뮬레이션 모드: 왼쪽 차선은 W/S, 오른쪽 차선은 ↑/↓. 앞(위 키)이 언덕 아래(-Z)입니다.
+    const sim = control.mode === 'sim';
+    cableCars.setManual(sim);
+    if (sim) for (const lane of lanes) cableCars.setManualSpeed(lane.car.key, control.axis(lane.car.key === 'mpu' ? 'left' : 'right').y);
 
     if (state === 'countdown') {
       countdownLeft -= dt;

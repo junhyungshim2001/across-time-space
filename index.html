@@ -91,6 +91,29 @@
   #tagBox .line b, #socBox .line b { color: #e6eef5; font-weight: normal; text-align: right; }
   @media (max-width: 720px) { #tagBox, #socBox { top: 122px; } }
   body.game-split #tagBox, body.game-split #socBox { display: none !important; }
+  /* 게임 조종 방식 토글과 화면 키패드 (js/control.js) */
+  #modeBar { position: fixed; left: 50%; top: 112px; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 4px;
+    padding: 4px; border-radius: 12px; background: rgba(6, 11, 18, 0.82); border: 1px solid #23323f; }
+  #modeBar button { font: inherit; font-size: 12px; font-weight: bold; padding: 6px 12px; border-radius: 9px; border: 0; cursor: pointer;
+    background: transparent; color: #8fa6b8; white-space: nowrap; }
+  #modeBar button small { font-weight: normal; opacity: 0.8; margin-left: 4px; }
+  #modeBar button.on { background: #ffd24a; color: #10161d; }
+  #modeBar em { font-style: normal; font-size: 11px; color: #8fa6b8; padding: 0 8px 0 6px; white-space: nowrap; }
+  .pad { position: fixed; bottom: 62px; transform: translateX(-50%); z-index: 7; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    user-select: none; -webkit-user-select: none; }
+  .pad.left { left: max(92px, 9%); }      /* 캐릭터를 가리지 않게 화면 바깥쪽 구석에 둡니다 */
+  .pad.right { left: min(calc(100% - 92px), 91%); }
+  .pad span { font-size: 11px; color: #e6eef5; opacity: 0.85; text-shadow: 0 1px 6px #000; }
+  .pad .keys { display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 46px); gap: 5px; }
+  .pad button { font: inherit; font-size: 17px; font-weight: bold; border-radius: 10px; cursor: pointer; touch-action: none;
+    background: rgba(6, 11, 18, 0.78); color: #e6eef5; border: 1px solid #3a4c5c; }
+  .pad button.on { background: #ffd24a; color: #10161d; border-color: #ffd24a; }
+  .pad .up { grid-column: 2; grid-row: 1; }
+  .pad .lf { grid-column: 1; grid-row: 2; }
+  .pad .dn { grid-column: 2; grid-row: 2; }
+  .pad .rt { grid-column: 3; grid-row: 2; }
+  .pad[hidden], #modeBar[hidden] { display: none; }
+  .pad[data-axes="ud"] .lf, .pad[data-axes="ud"] .rt { visibility: hidden; }
   #socBox button { background: #1fa868; border-color: #1fa868; }   /* 축구 (버지니아 비치). 글자와 상태는 js/soccer.js가 씁니다 */
   #tagHud, #socHud { position: fixed; left: 0; right: 0; top: 14px; z-index: 6; pointer-events: none; }
   #tagHud .side, #tagHud .clock, #socHud .side, #socHud .clock { position: absolute; top: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center;
@@ -388,7 +411,32 @@
 </div>
 <div id="sceneHint" hidden>떠 있는 폴라로이드 카메라를 누르면 추억 사진이 열립니다</div>
 
+<!-- 게임 조종 방식: 센서(MPU6050 · 폰) 또는 시뮬레이션(키보드 · 화면 버튼). 게임 중에만 보입니다 (js/control.js) -->
+<div id="modeBar" hidden>
+  <button type="button" data-mode="sensor">센서<small>MPU6050 · 폰</small></button>
+  <button type="button" data-mode="sim">시뮬레이션<small>키보드 · 화면 버튼</small></button>
+  <em id="modeNote"></em>
+</div>
+<div class="pad left" hidden>
+  <span>왼쪽 화면 · W A S D</span>
+  <div class="keys">
+    <button type="button" class="up" data-code="KeyW">W</button>
+    <button type="button" class="lf" data-code="KeyA">A</button>
+    <button type="button" class="dn" data-code="KeyS">S</button>
+    <button type="button" class="rt" data-code="KeyD">D</button>
+  </div>
+</div>
+<div class="pad right" hidden>
+  <span>오른쪽 화면 · 방향키</span>
+  <div class="keys">
+    <button type="button" class="up" data-code="ArrowUp">↑</button>
+    <button type="button" class="lf" data-code="ArrowLeft">←</button>
+    <button type="button" class="dn" data-code="ArrowDown">↓</button>
+    <button type="button" class="rt" data-code="ArrowRight">→</button>
+  </div>
+</div>
+
 <!-- ?v=… 는 파일을 고쳤다는 표시입니다. 숫자가 바뀌면 브라우저가 예전에 받아 둔 파일 대신 새 파일을 받습니다 -->
-<script type="module" src="./js/globe.js?v=20261214k"></script>
+<script type="module" src="./js/globe.js?v=20261214m"></script>
 </body>
 </html>

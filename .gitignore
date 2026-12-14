@@ -1,2 +1,10 @@
 assets/*.spz
 __pycache__/
+
+# 비밀 정보: 와이파이와 MQTT 비밀번호가 들어가는 파일은 올리지 않습니다 (example 파일을 복사해서 씁니다)
+esp32/lab_wifi_config.py
+esp32/lab_mqtt_config.py
+secrets.py
+
+# 저작권이 있는 음원은 저장소에 넣지 않습니다 (없으면 노래만 빠지고 나머지는 그대로 동작합니다)
+assets/audio/

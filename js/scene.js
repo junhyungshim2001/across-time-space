@@ -4,10 +4,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
-import { cableCars, ROUTE, routePosition } from './cablecar.js?v=20261214d';   // globe.js와 똑같은 주소여야 같은 케이블카를 함께 씁니다
-import { ringGame } from './game.js?v=20261214h';        // 샌프란 링 게임 (링 띄우기, 점수, 30초)
-import { tagGame } from './tag.js?v=20261214i';          // 사색의 광장 술래잡기 (globe.js와 똑같은 주소여야 같은 게임을 씁니다)
-import { soccerGame } from './soccer.js?v=20261214k';    // 버지니아 비치 미니 축구 (globe.js와 똑같은 주소)
+import { cableCars, ROUTE, routePosition } from './cablecar.js?v=20261214m';   // globe.js와 똑같은 주소여야 같은 케이블카를 함께 씁니다
+import { ringGame } from './game.js?v=20261214m';        // 샌프란 링 게임 (링 띄우기, 점수, 30초)
+import { tagGame } from './tag.js?v=20261214m';          // 사색의 광장 술래잡기 (globe.js와 똑같은 주소여야 같은 게임을 씁니다)
+import { soccerGame } from './soccer.js?v=20261214m';    // 버지니아 비치 미니 축구 (globe.js와 똑같은 주소)
 
 // 장소별 설정. 카메라 값은 화면을 보며 맞추는 숫자입니다.
 const PLACE_SCENES = {
