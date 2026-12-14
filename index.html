@@ -369,11 +369,11 @@
   <div class="line"><span class="tagPhone">폰</span><b id="socIn_phone">신호 없음</b></div>
   <small>기기 없이 해 보기: 왼쪽 화면 W A S D · 오른쪽 화면 방향키</small>
 </div>
-<!-- 왼쪽 화면 = MPU6050 (오른쪽 골대로 공격), 오른쪽 화면 = 폰 (왼쪽 골대로 공격) -->
+<!-- 왼쪽 화면 = MPU6050, 오른쪽 화면 = 폰. 둘 다 자기 화면 앞쪽에 보이는 상대 골대로 공격합니다 -->
 <div id="socHud" hidden>
-  <div class="side left" style="color:#6fe3ff"><span>MPU6050</span><b id="socScore_mpu">0</b><em>오른쪽 골대로 →</em></div>
+  <div class="side left" style="color:#6fe3ff"><span>MPU6050</span><b id="socScore_mpu">0</b><em>앞쪽 골대로 ↑</em></div>
   <div class="clock"><span>먼저 2골</span><b>:</b><button id="socQuit" type="button">그만하기</button></div>
-  <div class="side right" style="color:#ffd24a"><span>폰</span><b id="socScore_phone">0</b><em>← 왼쪽 골대로</em></div>
+  <div class="side right" style="color:#ffd24a"><span>폰</span><b id="socScore_phone">0</b><em>앞쪽 골대로 ↑</em></div>
 </div>
 <div id="socBanner_mpu" class="tagBanner" style="left:25%" hidden></div>
 <div id="socBanner_phone" class="tagBanner" style="left:75%" hidden></div>
@@ -389,6 +389,6 @@
 <div id="sceneHint" hidden>떠 있는 폴라로이드 카메라를 누르면 추억 사진이 열립니다</div>
 
 <!-- ?v=… 는 파일을 고쳤다는 표시입니다. 숫자가 바뀌면 브라우저가 예전에 받아 둔 파일 대신 새 파일을 받습니다 -->
-<script type="module" src="./js/globe.js?v=20261214j"></script>
+<script type="module" src="./js/globe.js?v=20261214k"></script>
 </body>
 </html>

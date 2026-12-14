@@ -7,7 +7,7 @@ import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
 import { cableCars, ROUTE, routePosition } from './cablecar.js?v=20261214d';   // globe.js와 똑같은 주소여야 같은 케이블카를 함께 씁니다
 import { ringGame } from './game.js?v=20261214h';        // 샌프란 링 게임 (링 띄우기, 점수, 30초)
 import { tagGame } from './tag.js?v=20261214i';          // 사색의 광장 술래잡기 (globe.js와 똑같은 주소여야 같은 게임을 씁니다)
-import { soccerGame } from './soccer.js?v=20261214j';    // 버지니아 비치 미니 축구 (globe.js와 똑같은 주소)
+import { soccerGame } from './soccer.js?v=20261214k';    // 버지니아 비치 미니 축구 (globe.js와 똑같은 주소)
 
 // 장소별 설정. 카메라 값은 화면을 보며 맞추는 숫자입니다.
 const PLACE_SCENES = {
@@ -320,7 +320,7 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
     if (hasSoccer) soccerGame.update(realElapsed);  // 축구: 캐릭터와 공을 움직이고 골인지 봅니다
     if (hasCableCars && ringGame.split) { renderSplit(placeRingView); return; }   // 게임 중에는 화면을 반으로 나눠 그립니다
     if (hasTag && tagGame.split) { renderSplit(tagGame.placeCamera, tagGame.placeMarkers); return; }
-    if (hasSoccer && soccerGame.split) { renderSplit(soccerGame.placeCamera, soccerGame.placeMarkers); return; }
+    if (hasSoccer && soccerGame.split) { renderSplit(soccerGame.placeCamera, soccerGame.placeMarkers, soccerGame.placeSortCamera); return; }
     if (splitOn) endSplit();
     controls.update();
     renderer.render(scene, camera);
@@ -351,11 +351,64 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
     view.lookAt(followTarget);
   }
 
+  // ───────── 서로 반대쪽을 보는 두 화면 (축구) ─────────
+  // 스플랫은 "먼 것부터" 그려야 하는데, Spark는 그 순서표를 한 벌만 가집니다.
+  // 축구에서는 두 카메라가 정반대를 보기 때문에, 한쪽에서 "먼 것부터"인 순서가 다른 쪽에서는 "가까운 것부터"가 됩니다.
+  // 그래서 움직이지 않는 기준 카메라로 순서를 한 번만 정하고, 그 순서표를 거꾸로 뒤집은 사본을 하나 더 만들어
+  // 반대쪽을 보는 화면을 그릴 때만 바꿔 끼웁니다.
+  const sortCamera = new THREE.PerspectiveCamera(60, 1, 0.05, 5000);
+  let opposed = false;          // 지금 "반대쪽을 보는 두 화면" 방식인가
+  let autoUpdateBefore = true;
+  let sortBusy = false;
+  let latestOrder = null;       // Spark가 가장 최근에 정한 순서표 { ordering, activeSplats }
+  let reversedOrder = null;     // 그것을 뒤집어 만든 텍스처
+  let reversedFrom = null;      // 어느 순서표로 만들었는지 (새 순서표가 오면 다시 만듭니다)
+  function watchSorter() {      // Spark의 정렬 일꾼(worker)이 돌려주는 순서표를 옆에서 받아 둡니다
+    const worker = spark.sortWorker;
+    if (!worker || worker.__watched) return;
+    worker.__watched = true;
+    const call = worker.call.bind(worker);
+    worker.call = async (name, args) => {
+      const result = await call(name, args);
+      if (name === 'sortSplats32' && result?.ordering) latestOrder = { ordering: result.ordering, activeSplats: result.activeSplats };
+      return result;
+    };
+  }
+  function refreshReversedOrder() {
+    if (!latestOrder || latestOrder === reversedFrom) return;
+    reversedFrom = latestOrder;
+    const { ordering, activeSplats } = latestOrder;
+    const flipped = new Uint32Array(ordering.length);
+    for (let i = 0; i < activeSplats; i++) flipped[i] = ordering[activeSplats - 1 - i];   // 맨 뒤의 것이 맨 앞으로
+    reversedOrder?.dispose();
+    reversedOrder = new THREE.DataTexture(flipped, 4096, ordering.length / 16384, THREE.RGBAIntegerFormat, THREE.UnsignedIntType);
+    reversedOrder.internalFormat = 'RGBA32UI';
+    reversedOrder.needsUpdate = true;
+  }
+  function driveOpposedSort(placeSort) {
+    watchSorter();
+    placeSort(sortCamera);
+    sortCamera.updateMatrixWorld(true);
+    if (!sortBusy) {            // Spark에게 "이 기준 카메라로 순서를 정해 줘"라고 직접 부탁합니다 (바뀐 것이 없으면 아무 일도 안 합니다)
+      sortBusy = true;
+      spark.updateInternal({ scene, camera: sortCamera, autoUpdate: true })
+        .catch(error => console.warn('스플랫 순서를 정하지 못했습니다:', error))
+        .finally(() => { sortBusy = false; });
+    }
+    refreshReversedOrder();
+  }
+
   // placeView(index, 카메라): 게임마다 다른 "카메라를 어디에 둘지"를 정하는 함수
   // afterViews(카메라들, 화면 반의 너비, 높이): 다 그린 뒤 한 번 부릅니다 (술래잡기의 상대 위치 표시)
-  function renderSplit(placeView, afterViews) {
+  // placeSort(카메라): 두 화면이 서로 반대쪽을 볼 때만 줍니다 (축구). 순서를 정할 기준 카메라를 놓는 함수
+  function renderSplit(placeView, afterViews, placeSort) {
     if (!splitOn) {
       splitOn = true;
+      opposed = Boolean(placeSort);
+      if (opposed) {
+        autoUpdateBefore = spark.autoUpdate; spark.autoUpdate = false; latestOrder = null;
+        spark.sortedDir.set(0, 0, 0);               // "방향이 바뀌었다"고 알려서 순서를 반드시 새로 정하게 합니다
+      }
       controls.enabled = false;                     // 게임 중에는 마우스로 시점을 돌리지 않습니다
       // 스플랫은 뒤에서 앞으로 순서대로 그려야 합니다. Spark는 이 순서를 카메라 하나 기준으로만 정합니다.
       // 두 카메라가 같은 방향을 보게 하고 "보는 방향의 깊이"로 순서를 정하면, 한 번 정한 순서를 둘이 같이 쓸 수 있습니다.
@@ -365,6 +418,7 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
     }
     renderer.getSize(canvasSize);
     const half = canvasSize.x / 2;
+    if (opposed) driveOpposedSort(placeSort);
     renderer.setScissorTest(true);                  // 정해 준 네모 안에만 그리게 합니다
     followCameras.forEach((view, index) => {
       placeView(index, view);
@@ -372,7 +426,11 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
       view.updateProjectionMatrix();
       renderer.setViewport(index * half, 0, half, canvasSize.y);
       renderer.setScissor(index * half, 0, half, canvasSize.y);
+      const flip = opposed && index === 1 && reversedOrder && reversedFrom === latestOrder;   // 오른쪽 화면은 뒤집은 순서표로
+      const normalOrder = spark.orderingTexture;
+      if (flip) spark.orderingTexture = reversedOrder;
       renderer.render(scene, view);
+      if (flip) spark.orderingTexture = normalOrder;
     });
     renderer.setScissorTest(false);
     afterViews?.(followCameras, half, canvasSize.y);
@@ -381,6 +439,12 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
   function endSplit() {
     splitOn = false;
     spark.sortRadial = radialBefore;
+    if (opposed) {
+      opposed = false;
+      spark.autoUpdate = autoUpdateBefore;
+      reversedOrder?.dispose();
+      reversedOrder = null; reversedFrom = null; latestOrder = null;
+    }
     if (polaroid) polaroid.visible = true;
     renderer.getSize(canvasSize);
     renderer.setViewport(0, 0, canvasSize.x, canvasSize.y);

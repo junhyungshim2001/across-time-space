@@ -25,27 +25,27 @@ const DEAD_DEG = 6;               // 이 각도보다 덜 기울이면 가만히
 const FULL_DEG = 25;              // 이 각도 이상 기울이면 최고 속도
 const SENSOR_TIMEOUT_MS = 700;    // 이 시간 동안 센서 값이 안 오면 멈춥니다
 const FORWARD_SIGN = { phone: -1, mpu: 1 };   // 앞뒤 기울기(beta)의 부호. 반대로 움직이면 여기를 바꿉니다
-// 카메라: 캐릭터 뒤(back)·위(up)에서, 캐릭터보다 앞(ahead)의 땅 근처를 바라봅니다
-const CAMERA = { back: 6.6, up: 4.7, ahead: 1.6, lookUp: 0.3 };
+// 카메라: 캐릭터 뒤(back)·위(up)에서, 캐릭터보다 앞(ahead)의 땅 근처를 바라봅니다. "앞"은 상대 골대 쪽입니다
+const CAMERA = { back: 6.6, up: 4.7, ahead: 3.0, lookUp: 0.3 };
 
 // ───────── 코트 (스캔 파일에서 잰 값) ─────────
 // 파도가 닿는 선 바로 안쪽의 평평한 젖은 모래에 가로 14 × 세로 8 코트를 놓습니다.
-// 코트 안의 자리는 (x, z)로 적습니다. x는 화면 오른쪽이 +(해안선 방향), z는 카메라 쪽이 +, 가운데가 (0, 0)입니다.
+// 코트 안의 자리는 (x, z)로 적습니다. x는 코트의 긴 방향(해안선 방향, 골대가 x = ±7), z는 호텔 쪽이 +, 가운데가 (0, 0)입니다.
 const FIELD = {
   center: [2.315, -4.721],                  // 코트 한가운데의 월드 좌표 (x, z)
   yawDeg: 75.3,                             // 해안선이 스캔 안에서 돌아가 있는 각도
   ground: [0.05193, 0.02852, -1.3638],      // 모래 평면: y = a·x + b·z + c (바다 쪽으로 3.4도 기울어 있습니다)
-  lift: 0.14,                               // 모래 알갱이가 코트를 뚫고 올라오지 않게 띄우는 높이
+  lift: 0.24,                               // 모래 알갱이가 코트를 뚫고 올라오지 않게 띄우는 높이
   halfLength: 7,                            // 코트 가로의 절반 (골대는 x = ±7에 있습니다)
   halfWidth: 4,                             // 코트 세로의 절반
 };
-const GOAL = { halfMouth: 1.3, modelYaw: 0 };   // 골문 너비의 절반, 골대 모델을 돌려 세우는 각도
+const GOAL = { halfMouth: 1.3, squash: 0.8, backNet: 1.2 };   // 골문 너비의 절반, 골대 높이를 줄이는 비율, 골라인에서 뒤 그물까지의 거리
 
 const PLAYERS = [
   { key: 'mpu', label: 'MPU6050', color: '#6fe3ff', model: './assets/characters/curly_beach.glb', spawn: [-3.5, 0], attack: 1,
-    keys: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' } },                          // 왼쪽 화면: 오른쪽 골대로 공격
+    keys: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' } },                          // 왼쪽 화면: x = +7 골대로 공격
   { key: 'phone', label: '폰', color: '#ffd24a', model: './assets/characters/polo_beach.glb', spawn: [3.5, 0], attack: -1,
-    keys: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' } },       // 오른쪽 화면: 왼쪽 골대로 공격
+    keys: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' } },       // 오른쪽 화면: x = −7 골대로 공격
 ];
 const GAME_KEYS = new Set(PLAYERS.flatMap(info => Object.values(info.keys)));
 
@@ -86,7 +86,7 @@ function createSoccerGame() {
   const goals = [-1, 1].map(side => {                 // 왼쪽(−1) 골대와 오른쪽(+1) 골대
     const holder = new THREE.Group();
     holder.position.x = side * FIELD.halfLength;
-    holder.rotation.y = side < 0 ? 0 : Math.PI;       // 골문이 코트 가운데를 보게
+    holder.rotation.y = side < 0 ? 0 : Math.PI;       // 두 골대가 코트 가운데에서 서로 마주 봅니다
     props.add(holder);
     return holder;
   });
@@ -148,16 +148,35 @@ function createSoccerGame() {
     holder.scale.setScalar(BALL_RADIUS * 2 / Math.max(size.x, size.y, size.z));
     return holder;
   }
+  // 골대 모델은 어느 쪽이 앞인지 파일마다 다릅니다. 그래서 모양을 보고 앞을 찾습니다.
+  //   가로로 긴 쪽이 골문의 너비이고, 높은 점(크로스바)이 몰려 있는 쪽이 앞입니다 (뒤는 그물이 비스듬히 내려갑니다).
   function fitGoal(model) {
     const pivot = new THREE.Group();
     pivot.add(model);
-    pivot.rotation.y = GOAL.modelYaw;                                  // 골문이 +x를 보게 돌려 세웁니다
     pivot.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(pivot);
     const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
-    const scale = (GOAL.halfMouth * 2 + 0.3) / size.z;                 // 기둥 두께만큼 조금 넓게
-    pivot.scale.setScalar(scale);
-    pivot.position.set(-box.max.x * scale, -box.min.y * scale, -centre.z * scale);   // 골문 앞면을 골라인에, 바닥을 모래에
+    const top = new THREE.Vector3(), point = new THREE.Vector3();
+    let count = 0;
+    model.traverse(object => {
+      if (!object.isMesh) return;
+      const positions = object.geometry.attributes.position;
+      for (let i = 0; i < positions.count; i += Math.max(1, Math.floor(positions.count / 5000))) {
+        point.fromBufferAttribute(positions, i).applyMatrix4(object.matrixWorld);
+        if (point.y > box.min.y + size.y * 0.85) { top.add(point); count++; }       // 위쪽 15%에 있는 점만 모읍니다
+      }
+    });
+    top.divideScalar(count || 1);
+    // 골문이 +x(코트 쪽)를 보게 돌릴 각도
+    const yaw = size.x > size.z
+      ? (top.z > centre.z ? Math.PI / 2 : -Math.PI / 2)      // 너비가 x 방향 → 앞은 +z 또는 −z
+      : (top.x > centre.x ? 0 : Math.PI);                    // 너비가 z 방향 → 앞은 +x 또는 −x
+    pivot.rotation.y = yaw;
+    pivot.updateMatrixWorld(true);
+    box.setFromObject(pivot); box.getSize(size); box.getCenter(centre);
+    const scale = (GOAL.halfMouth * 2 + 0.3) / size.z;                 // 골문 너비에 맞춥니다 (기둥 두께만큼 조금 넓게)
+    pivot.scale.set(scale, scale * GOAL.squash, scale);
+    pivot.position.set(-box.max.x * scale, -box.min.y * scale * GOAL.squash, -centre.z * scale);   // 앞면을 골라인에, 바닥을 모래에
     return pivot;
   }
 
@@ -306,7 +325,7 @@ function createSoccerGame() {
     countdownLeft = COUNTDOWN_SECONDS;
     state = 'countdown';
     showScore();
-    showBanners(player => (player.attack > 0 ? '오른쪽 골대로 →' : '← 왼쪽 골대로'));
+    showBanners(() => '앞에 보이는 골대에 넣으세요 ↑');
     if ($('socHud')) $('socHud').hidden = false;
     if ($('socResult')) $('socResult').hidden = true;
     setButton(true);
@@ -364,14 +383,16 @@ function createSoccerGame() {
     if (strength < 0.05) { player.vx = player.vz = 0; player.moving = false; play(player, 'Idle'); return; }
     const step = BASE_SPEED * dt;
     const limitX = FIELD.halfLength - BODY_RADIUS, limitZ = FIELD.halfWidth - BODY_RADIUS;
-    const nextX = clamp(player.x + input.x * step, -limitX, limitX);
-    const nextZ = clamp(player.z - input.y * step, -limitZ, limitZ);       // 앞(y +)은 z가 줄어드는 쪽
+    // 카메라가 상대 골대를 보고 있어서, "앞"은 상대 골대 쪽(x)이고 "오른쪽"은 그 사람이 보는 화면의 오른쪽(z)입니다
+    const moveX = player.attack * input.y, moveZ = player.attack * input.x;
+    const nextX = clamp(player.x + moveX * step, -limitX, limitX);
+    const nextZ = clamp(player.z + moveZ * step, -limitZ, limitZ);
     player.vx = (nextX - player.x) / dt; player.vz = (nextZ - player.z) / dt;   // 실제로 간 만큼이 속도 (벽에 막히면 0)
     player.x = nextX; player.z = nextZ;
-    const size = Math.hypot(input.x, input.y);
-    player.dirX = input.x / size; player.dirZ = -input.y / size; player.moving = true;
+    const size = Math.hypot(moveX, moveZ);
+    player.dirX = moveX / size; player.dirZ = moveZ / size; player.moving = true;
     // 가는 방향으로 몸을 돌립니다
-    const want = Math.atan2(input.x, -input.y);
+    const want = Math.atan2(moveX, moveZ);
     const turn = Math.atan2(Math.sin(want - player.facing), Math.cos(want - player.facing));
     player.facing += clamp(turn, -dt * 14, dt * 14);
     play(player, 'Run');
@@ -427,7 +448,7 @@ function createSoccerGame() {
       if (ball.inGoal || Math.abs(ball.z) < GOAL.halfMouth - BALL_RADIUS * 0.5) {
         ball.inGoal = true;                                                 // 골문 안: 옆 그물 밖으로는 못 나갑니다
         ball.z = clamp(ball.z, -GOAL.halfMouth + BALL_RADIUS, GOAL.halfMouth - BALL_RADIUS);
-        if (Math.abs(ball.x) > FIELD.halfLength + 0.75) { ball.x = side * (FIELD.halfLength + 0.75); ball.vx = 0; }   // 뒤 그물
+        if (Math.abs(ball.x) > FIELD.halfLength + GOAL.backNet) { ball.x = side * (FIELD.halfLength + GOAL.backNet); ball.vx = 0; }   // 뒤 그물
         if (Math.abs(ball.x) > FIELD.halfLength + BALL_RADIUS) return side; // 공이 선을 완전히 넘으면 골
       } else {
         ball.x = side * limitX; ball.vx = -side * Math.abs(ball.vx) * WALL_BOUNCE;   // 골문 옆의 벽
@@ -503,13 +524,27 @@ function createSoccerGame() {
   }
 
   // ───────── 반반 화면 (scene.js가 부릅니다) ─────────
-  // index번째 화면(0 = 왼쪽)의 카메라를 그 플레이어 뒤에 놓습니다. 두 카메라는 똑같이 바다 쪽을 봅니다.
+  // index번째 화면(0 = 왼쪽)의 카메라를 그 플레이어 뒤에 놓고, 상대 골대를 정면으로 보게 합니다.
+  // 그래서 두 카메라는 서로 반대쪽을 봅니다.
   const eye = new THREE.Vector3(), look = new THREE.Vector3();
   function placeCamera(index, view) {
     const player = players[index];
     group.updateMatrixWorld();
-    eye.set(player.x, CAMERA.up, player.z + CAMERA.back).applyMatrix4(group.matrixWorld);       // 코트 안의 자리 → 월드 자리
-    look.set(player.x, CAMERA.lookUp, player.z - CAMERA.ahead).applyMatrix4(group.matrixWorld);
+    eye.set(player.x - player.attack * CAMERA.back, CAMERA.up, player.z).applyMatrix4(group.matrixWorld);       // 코트 안의 자리 → 월드 자리
+    look.set(player.x + player.attack * CAMERA.ahead, CAMERA.lookUp, player.z).applyMatrix4(group.matrixWorld);
+    view.position.copy(eye);
+    view.up.copy(UP);
+    view.lookAt(look);
+    // 내 골대는 카메라와 나 사이에 있어서 시야를 가립니다. 내 화면에서는 내 골대를 그리지 않습니다.
+    goals[0].visible = player.attack < 0;             // goals[0]은 x = −7 골대 (attack이 +1인 사람이 지키는 골대)
+    goals[1].visible = player.attack > 0;
+  }
+  // 스플랫을 그리는 순서를 정할 때 쓰는 "기준 카메라" (scene.js가 씁니다). 코트 가운데 위에서 x 방향을 수평으로 봅니다.
+  // 왼쪽 화면은 이 순서를 그대로, 반대쪽을 보는 오른쪽 화면은 순서를 뒤집어서 씁니다.
+  function placeSortCamera(view) {
+    group.updateMatrixWorld();
+    eye.set(0, 3, 0).applyMatrix4(group.matrixWorld);
+    look.set(10, 3, 0).applyMatrix4(group.matrixWorld);
     view.position.copy(eye);
     view.up.copy(UP);
     view.lookAt(look);
@@ -518,6 +553,7 @@ function createSoccerGame() {
   // 화면마다 공 위에 작은 삼각형을 띄웁니다. 공이 화면 밖이면 가장자리에서 그쪽을 가리킵니다.
   const spot = new THREE.Vector3(), inCamera = new THREE.Vector3();
   function placeMarkers(views, halfWidth, height) {
+    goals[0].visible = goals[1].visible = true;       // 화면마다 숨겼던 골대를 다시 켭니다
     for (const player of players) {
       const mark = $(`socMark_${player.key}`);
       if (!mark) continue;
@@ -563,7 +599,7 @@ function createSoccerGame() {
   setButton(false);
 
   return {
-    group, load, start, stop, update, handleSensor, placeCamera, placeMarkers, players, ball, goals, props,
+    group, load, start, stop, update, handleSensor, placeCamera, placeSortCamera, placeMarkers, players, ball, goals, props,
     get state() { return state; },
     get split() { return active(); },                 // 반반 화면으로 그릴 때인지 (scene.js가 봅니다)
   };
