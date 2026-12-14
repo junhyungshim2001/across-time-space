@@ -3,7 +3,7 @@
 // 주소·사용자 이름·비밀번호·ID는 화면에서 직접 입력합니다. 코드나 저장소에는 넣지 않습니다.
 // MQTT.js(전역 mqtt)는 index.html의 <script> 태그가 먼저 읽어 둡니다.
 
-import { control } from './control.js?v=20261215a';   // 조종 방식: 센서 / 시뮬레이션 (모든 파일이 똑같은 주소를 써야 같은 것을 봅니다)
+import { control } from './control.js?v=20261215b';   // 조종 방식: 센서 / 시뮬레이션 (모든 파일이 똑같은 주소를 써야 같은 것을 봅니다)
 const $ = id => document.getElementById(id);
 
 // Connection Address만 붙여넣어도 보안 WebSocket 주소(wss://…:8084/mqtt)로 바꿉니다 (기존 페이지와 같은 규칙)

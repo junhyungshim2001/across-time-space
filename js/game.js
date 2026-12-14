@@ -6,8 +6,8 @@
 //   OnTriggerEnter    → 직접 거리 비교     : 물리 엔진이 없어서 "차와 링의 거리"를 매번 계산합니다
 //   Canvas UI         → HTML 글자         : 점수와 시간은 3D가 아니라 index.html의 div입니다
 import * as THREE from 'three';
-import { cableCars, ROUTE, routePosition } from './cablecar.js?v=20261215a';   // scene.js와 똑같은 주소여야 같은 케이블카를 씁니다
-import { control } from './control.js?v=20261215a';   // 조종 방식: 센서 / 시뮬레이션 (모든 파일이 똑같은 주소를 써야 같은 것을 봅니다)
+import { cableCars, ROUTE, routePosition } from './cablecar.js?v=20261215b';   // scene.js와 똑같은 주소여야 같은 케이블카를 씁니다
+import { control } from './control.js?v=20261215b';   // 조종 방식: 센서 / 시뮬레이션 (모든 파일이 똑같은 주소를 써야 같은 것을 봅니다)
 
 // ───────── 게임 규칙 (숫자만 바꾸면 난이도가 바뀝니다) ─────────
 const GAME_SECONDS = 30;          // 한 판의 길이

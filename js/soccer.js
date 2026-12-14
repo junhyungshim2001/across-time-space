@@ -7,7 +7,7 @@
 //   SetActive(true)       → props.visible      : 게임을 시작하면 코트·골대·공이 나타납니다
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { control } from './control.js?v=20261215a';   // 조종 방식: 센서 / 시뮬레이션 (모든 파일이 똑같은 주소를 써야 같은 것을 봅니다)
+import { control, tiltToMove } from './control.js?v=20261215b';   // 조종 방식: 센서 / 시뮬레이션 (모든 파일이 똑같은 주소를 써야 같은 것을 봅니다)
 
 // ───────── 게임 규칙 (숫자만 바꾸면 느낌이 바뀝니다) ─────────
 const GOALS_TO_WIN = 2;           // 먼저 이만큼 넣으면 승리
@@ -25,7 +25,7 @@ const MAX_BALL_SPEED = 11;        // 공의 최고 속도
 const DEAD_DEG = 6;               // 이 각도보다 덜 기울이면 가만히 있습니다
 const FULL_DEG = 25;              // 이 각도 이상 기울이면 최고 속도
 const SENSOR_TIMEOUT_MS = 700;    // 이 시간 동안 센서 값이 안 오면 멈춥니다
-const FORWARD_SIGN = { phone: -1, mpu: 1 };   // 앞뒤 기울기(beta)의 부호. 반대로 움직이면 여기를 바꿉니다
+const FORWARD_SIGN = { phone: -1 };   // 폰의 앞뒤 기울기(beta) 부호. MPU6050의 방향은 control.js에 있습니다
 // 카메라: 캐릭터 뒤(back)·위(up)에서, 캐릭터보다 앞(ahead)의 땅 근처를 바라봅니다. "앞"은 상대 골대 쪽입니다
 const CAMERA = { back: 6.6, up: 4.7, ahead: 3.0, lookUp: 0.3 };
 
@@ -246,16 +246,16 @@ function createSoccerGame() {
     if (data.active === false) {                      // "멈춤" 신호
       player.sensor.x = player.sensor.y = 0; player.sensor.at = now; return;
     }
-    const side = Number.isFinite(data.tilt) ? data.tilt : data.gamma;
-    if (!Number.isFinite(side) || Math.abs(side) > 90) return;      // 이상한 값은 버립니다
-    player.sensor.x = tiltToAxis(side);
-    player.hasForward = Number.isFinite(data.beta);
+    const move = tiltToMove(key, data, FORWARD_SIGN.phone);   // 기기마다 어느 기울기가 앞 · 오른쪽인지는 control.js가 정합니다
+    if (!move) return;                                // 이상한 값은 버립니다
+    player.sensor.x = tiltToAxis(move.side);
+    player.hasForward = move.forward !== null;
     if (player.hasForward) {
-      if (state === 'countdown') { player.neutralSum += data.beta; player.neutralCount++; }   // 기준 자세를 모읍니다
-      if (player.neutral === null) player.neutral = data.beta;
-      player.sensor.y = tiltToAxis((data.beta - player.neutral) * FORWARD_SIGN[key]);
+      if (state === 'countdown') { player.neutralSum += move.forward; player.neutralCount++; }   // 기준 자세를 모읍니다
+      if (player.neutral === null) player.neutral = move.forward;   // 기준이 아직 없으면 처음 온 값을 기준으로
+      player.sensor.y = tiltToAxis(move.forward - player.neutral);
     } else {
-      player.sensor.y = 0;
+      player.sensor.y = 0;                            // 앞뒤 값을 보내지 않는 기기는 좌우로만 움직입니다
     }
     player.sensor.at = now;
   }
