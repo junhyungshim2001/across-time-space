@@ -13,6 +13,8 @@ const ARRIVE_DEG = 4;            // 이 각도 안으로 들어오면 "가까이
 const LEAVE_DEG = 7;             // 이 각도 밖으로 나가야 "떠났다" (경계에서 깜빡임 방지)
 const DWELL_MS = 800;            // 가까이에서 이만큼 머물러야 도착으로 인정
 const MAX_SPEED_DEG = 90;        // 비행기 최고 속도 (1초에 몇 도)
+const DEVICE_SPEED_DEG = 40;     // 실물 지구본 신호로 날아갈 때의 속도. 느리게 해서 이동이 눈에 보이게 합니다
+const DEVICE_HOLD_MS = 500;      // 도착한 뒤 장면을 열기 전에 잠깐 멈추는 시간
 const PLANE_MODEL_URL = './assets/plane.glb';   // Meshy에서 만든 비행기
 const PLANE_LENGTH = 0.16;       // 비행기 크기 (가장 긴 변, 지구 반지름이 1)
 const PLANE_MODEL_YAW_DEG = 90;  // 이 모델은 코가 -X를 보고 있어서, 90° 돌려 코가 진행 방향(+Z)을 보게 합니다
@@ -193,6 +195,7 @@ canvas.addEventListener('pointerdown', event => {
   plane.updateMatrixWorld(true);
   if (raycaster.intersectObject(grip).length === 0) return;   // 비행기(손잡이)를 안 잡았으면 지구본 돌리기
   dragging = true;
+  deviceFlight = null;            // 손으로 잡으면 자동 비행은 그만둡니다
   controls.enabled = false;
   canvas.setPointerCapture(event.pointerId);
   event.stopImmediatePropagation();
@@ -248,6 +251,8 @@ document.getElementById('slowerBtn').addEventListener('click', () => changeSpeed
 document.getElementById('fasterBtn').addEventListener('click', () => changeSpeed(+1));
 let arrivedPlace = null;      // 지금 도착해 있는 장소
 let nearSince = null;         // 가까이 들어온 시각
+let deviceFlight = null;      // 실물 지구본 신호를 받아 날아가는 중인 목적지 (없으면 null)
+let landedAt = null;          // 그 목적지에 닿은 시각
 let loadSeconds = null;       // 이번 장면을 불러오는 데 걸린 시간
 
 async function openPlace(place) {
@@ -319,24 +324,38 @@ export function onLeave(place) {
 }
 
 // 실물 지구본에서 온 도착 신호를 처리합니다 (mqtt.js가 부릅니다).
-// ESP32가 리드 스위치로 "비행기가 이 장소에 닿았다"를 이미 확인하고 보낸 것이라서,
-// 머무는 시간(DWELL_MS)은 다시 기다리지 않고 바로 onArrive로 이어 줍니다.
+// 바로 장면을 열지 않고, 화면 속 비행기가 그 장소까지 날아가는 모습을 먼저 보여 줍니다.
+// 장면을 여는 일은 비행기가 닿은 뒤에 frame()이 onArrive로 이어 줍니다.
 // 돌려주는 값: 장소 이름. 약속에 없는 id면 null.
 function arriveFromDevice(id) {
   const place = PLACES.find(p => p.id === id);
   if (!place) return null;
   if (places.openId === place.id) return place.name;   // 이미 그 장면 안입니다. 같은 신호가 또 와도 다시 열지 않습니다
+  if (deviceFlight === place) return place.name;       // 이미 그곳으로 날아가는 중입니다
   if (places.openId) backToGlobe();                    // 다른 장면 안이면 먼저 지구본으로 돌아옵니다
   if (arrivedPlace && arrivedPlace !== place) onLeave(arrivedPlace);
-  // 화면 속 비행기도 실물 비행기처럼 그 장소 위로 옮깁니다
-  planeDirection.copy(place.direction);
-  targetDirection.copy(place.direction);
-  placePlane();
-  arrivedPlace = place;
+  arrivedPlace = null;
   nearSince = null;
   console.log('[지구본 기기 신호]', place.id);
-  onArrive(place);
+  // 목적지만 정해 둡니다. 실제로 옮기는 일은 frame()이 매 화면마다 조금씩 합니다
+  targetDirection.copy(place.direction);
+  deviceFlight = place;
+  landedAt = null;
+  arriveName.textContent = place.name;
+  arriveText.textContent = '비행기가 이동하고 있습니다.';
+  reopenBtn.hidden = true;
+  loadBar.hidden = true;
+  arriveBox.hidden = false;
   return place.name;
+}
+
+// 자동 비행 중에는 카메라가 비행기를 따라가서, 지구 반대편으로 가도 보이게 합니다.
+const followDirection = new THREE.Vector3();
+function followPlane(dt) {
+  const distance = camera.position.length();
+  followDirection.copy(planeDirection).multiplyScalar(3.2).add(new THREE.Vector3(0, 0.8, 0)).normalize();
+  const amount = 1 - Math.exp(-3 * dt);              // 매 화면마다 남은 거리의 일부만 따라가서 부드럽게 움직입니다
+  camera.position.normalize().lerp(followDirection, amount).normalize().multiplyScalar(distance);
 }
 
 function checkArrival(now) {
@@ -346,6 +365,12 @@ function checkArrival(now) {
     const deg = angleBetweenDeg(planeDirection, place.direction);
     place.label.classList.toggle('near', deg < ARRIVE_DEG);
     if (deg < nearestDeg) { nearestDeg = deg; nearest = place; }
+  }
+
+  if (deviceFlight) {
+    // 자동 비행 중: 지나가는 장소는 도착으로 치지 않습니다. 도착은 frame()이 목적지에서만 판정합니다
+    nearSince = null;
+    return { nearest, nearestDeg };
   }
 
   if (arrivedPlace) {
@@ -420,12 +445,27 @@ function frame(now) {
   // 비행기를 목적지 쪽으로, 최고 속도 안에서 조금씩 옮깁니다
   const remaining = planeDirection.angleTo(targetDirection);
   if (remaining > 1e-4) {
-    const step = Math.min(remaining, THREE.MathUtils.degToRad(MAX_SPEED_DEG) * dt);
+    const speedDeg = deviceFlight ? DEVICE_SPEED_DEG : MAX_SPEED_DEG;
+    const step = Math.min(remaining, THREE.MathUtils.degToRad(speedDeg) * dt);
     const before = planeDirection.clone();
     // 두 방향 사이를 비율만큼 이동 (짧은 구간이라 직선 보간 후 길이를 1로 맞춰도 충분합니다)
     planeDirection.lerp(targetDirection, step / remaining).normalize();
     heading.copy(planeDirection).sub(before);
     placePlane();
+  }
+
+  // 실물 지구본 신호로 날아가는 중이면: 카메라가 따라가고, 닿으면 잠깐 멈췄다가 장면을 엽니다
+  if (deviceFlight) {
+    followPlane(dt);
+    if (planeDirection.angleTo(deviceFlight.direction) < 1e-3) {
+      if (landedAt === null) landedAt = now;
+      if (now - landedAt >= DEVICE_HOLD_MS) {
+        const place = deviceFlight;
+        deviceFlight = null;
+        arrivedPlace = place;
+        onArrive(place);
+      }
+    }
   }
 
   const { nearest, nearestDeg } = checkArrival(now);
@@ -446,4 +486,5 @@ window.__globe = {
     if (place) targetDirection.copy(place.direction);
   },
   arriveFromDevice,   // 기기 없이 시험: __globe.arriveFromDevice('sf')
+  get flyingTo() { return deviceFlight ? deviceFlight.id : null; },
 };
