@@ -13,7 +13,12 @@ cablecar_auto.py 에 "지구본 도착 감지"를 더한 파일입니다. 케이
   2. 0이 0.3초 동안 이어지면 "도착"으로 인정하고, 웹에 한 번만 알립니다 (떨림 거르기, 디바운싱).
   3. 도착을 알릴 때 보드 LED가 잠깐 흰색이 됩니다.
 
-LED 색:  빨강 = 와이파이 연결 중 / 문제 발생
+  4. 웹이 보내는 "도시 전구 색"을 받아서 지구본의 LED 3개를 그 색으로 켭니다 (웹 -> 보드).
+       한국 GPIO1, 샌프란 GPIO2, 버지니아 GPIO12 (74HCT125 버퍼를 거쳐 LED의 DI로)
+       웹이 정하는 색: 오전 노랑, 오후 빨강, 밤 파랑. 도착한 장소의 LED는 잠깐 흰색이 됩니다.
+     보내기(센서 -> 웹)와 받기(웹 -> LED)를 같은 MQTT 연결로 합니다. 그래서 양방향입니다.
+
+보드 LED 색:  빨강 = 와이파이 연결 중 / 문제 발생
          노랑 = 시간 맞추는 중
          파랑 = MQTT 연결 중
          초록 = 기울기 값을 보내는 중
@@ -55,10 +60,45 @@ led = neopixel.NeoPixel(Pin(48), 1)
 RED, YELLOW, BLUE, GREEN, OFF = (16, 0, 0), (12, 8, 0), (0, 0, 16), (0, 12, 0), (0, 0, 0)
 WHITE = (10, 10, 10)
 
+# ---- 지구본: 도시 LED (웹 -> 보드) ----
+LED_TOPIC = b"khu/pcomp/globe01/led"       # 웹이 전구 색을 보내는 주소
+LED_PINS = [1, 2, 12]                      # PLACES 와 같은 순서: 한국, 샌프란, 버지니아
+# 웹이 보내는 색 이름 -> (빨강, 초록, 파랑). 0~255 중 작은 값을 써서 눈부심과 전류를 줄입니다.
+CITY_COLORS = {"yellow": (40, 28, 0), "red": (40, 0, 0), "blue": (0, 0, 40)}
+CITY_WHITE = (30, 30, 30)                  # 도착했을 때 잠깐 켜는 흰색
+city_leds = [neopixel.NeoPixel(Pin(number, Pin.OUT), 1) for number in LED_PINS]
+city_color = [OFF] * len(LED_PINS)         # 웹에서 받은 색. 아직 못 받았으면 꺼 둡니다
+city_shown = [None] * len(LED_PINS)        # 지금 LED에 실제로 켜져 있는 색
+
 
 def show(color):
     led[0] = color
     led.write()
+
+
+def show_city(index, color):
+    if city_shown[index] != color:         # 색이 바뀔 때만 LED에 다시 보냅니다
+        city_leds[index][0] = color
+        city_leds[index].write()
+        city_shown[index] = color
+
+
+def on_led_message(topic, payload):
+    # 웹이 보낸 메시지가 도착하면 불립니다. 예: {"sasaek": "red", "sf": "blue", "virginia": "blue"}
+    # 여기서는 "어떤 색으로 켤지"만 적어 둡니다. 실제로 켜는 일은 run_once 의 반복문이 합니다.
+    if topic != LED_TOPIC:
+        return
+    try:
+        colors = json.loads(payload)
+    except ValueError:                     # 깨진 메시지는 버립니다
+        return
+    if not isinstance(colors, dict):
+        return
+    for i, (name, _, place) in enumerate(PLACES):
+        wanted = colors.get(place)
+        if isinstance(wanted, str) and wanted in CITY_COLORS and CITY_COLORS[wanted] != city_color[i]:
+            city_color[i] = CITY_COLORS[wanted]
+            print("LED:", name, "->", wanted)
 
 
 def signed_16(high, low):
@@ -198,9 +238,11 @@ def connect_mqtt():
     )
     # 유언(LWT): 보드가 갑자기 꺼지면 브로커가 대신 "멈춤"을 보내 줍니다
     client.set_last_will(TOPIC, STOP_MESSAGE, retain=False, qos=0)
+    client.set_callback(on_led_message)    # 메시지를 받으면 부를 함수를 정해 둡니다
     print("MQTT: connecting...")
     client.connect()
-    print("MQTT: OK")
+    client.subscribe(LED_TOPIC)            # 구독: "이 주소로 오는 메시지를 나에게도 보내 줘"
+    print("MQTT: OK, listening to", LED_TOPIC.decode())
     return client
 
 
@@ -227,6 +269,7 @@ def run_once():
     print("Publishing to", TOPIC.decode(), "- tilt the MPU6050. Ctrl+C to stop.")
     print("Globe: watching", ", ".join("%s(GPIO%d)" % (name, number) for name, number, _ in PLACES))
     flash_until = time.ticks_ms()      # 이 시각까지 LED를 흰색으로 둡니다
+    flash_place = None                 # 방금 도착한 장소의 번호 (PLACES 에서 몇 번째인지)
     shown = GREEN
 
     sample = 0
@@ -242,16 +285,25 @@ def run_once():
 
             # 지구본: 도착이 확정된 장소가 있으면 같은 MQTT 연결로 한 번 알립니다
             now = time.ticks_ms()
-            for name, _, place in check_places(pins, since, sent, now):
+            for arrived in check_places(pins, since, sent, now):
+                name, _, place = arrived
                 message = json.dumps({"place": place}).encode("utf-8")
                 client.publish(PLACE_TOPIC, message, retain=False, qos=0)
                 print("Arrived:", name, "->", PLACE_TOPIC.decode(), message.decode())
                 flash_until = time.ticks_add(now, 300)
+                flash_place = PLACES.index(arrived)
 
-            color = WHITE if time.ticks_diff(flash_until, now) > 0 else GREEN
+            # 웹이 보낸 전구 색이 와 있는지 확인합니다. 와 있으면 on_led_message 가 불립니다.
+            # 없으면 기다리지 않고 바로 넘어갑니다 (기다리면 기울기 보내기가 멈춥니다).
+            client.check_msg()
+
+            flashing = time.ticks_diff(flash_until, now) > 0
+            color = WHITE if flashing else GREEN
             if color != shown:                     # 색이 바뀔 때만 LED를 다시 씁니다
                 show(color)
                 shown = color
+            for i in range(len(city_leds)):        # 도시 LED: 받은 색으로, 방금 도착한 곳만 잠깐 흰색
+                show_city(i, CITY_WHITE if flashing and i == flash_place else city_color[i])
 
             if sample % 20 == 0:                   # 2초에 한 번만 화면에 찍습니다
                 print("gamma: %7.2f deg   beta: %7.2f deg" % (gamma, beta))
@@ -272,6 +324,8 @@ def run():
             run_once()
         except KeyboardInterrupt:                  # Ctrl+C: 완전히 멈춥니다
             show(OFF)
+            for i in range(len(city_leds)):
+                show_city(i, OFF)
             print("Stopped. Cable car will stop.")
             return
         except Exception as error:                 # 그 밖의 문제: 잠깐 쉬고 다시 시도
