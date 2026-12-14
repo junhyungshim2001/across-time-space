@@ -14,6 +14,8 @@
 | 영상: 게임 플레이 (센서) | https://drive.google.com/file/d/1lM35uY6x4dTjvxGYGTcU8I0V7l_7CrVM/view?usp=sharing |
 | 영상: 게임 플레이 (화면 녹화) | https://drive.google.com/file/d/1LEtEo7KTAUpiR3bNaUL-jNzEmuwPuLg6/view?usp=sharing |
 | 영상: 웹 지구본 (화면 녹화) | https://drive.google.com/file/d/1fc-u-cu_bcPQKdIzb6lbPPoaVBnx6F01/view?usp=sharing |
+| 지구본 제작 가이드 (그림으로 된 단계별 안내) | https://junhyungshim2001.github.io/across-time-space/guide/ |
+| 작업 계획 | https://junhyungshim2001.github.io/across-time-space/plan.html |
 | ESP32 발행기 소스 | [`esp32/main.py`](esp32/main.py) → [`esp32/globe_auto.py`](esp32/globe_auto.py) |
 
 보드와 브로커가 없어도 페이지를 열면 바로 볼 수 있습니다. 방법은 [3. 사용법](#3-사용법)의 "보드 없이 보기"에 있습니다.
@@ -162,6 +164,8 @@ py -m http.server 8123
 | `esp32/main.py` | 보드가 켜지면 실행. `globe_auto.py`를 부릅니다 |
 | `esp32/globe_auto.py` | 스위치 3개와 MPU6050을 읽어 MQTT로 발행 |
 | `esp32/test_*.py` | 리드 스위치, 배선 합선, LED 시험 프로그램 |
+| `guide/` | 지구본 제작 가이드 (배선 그림, 단계별 확인 방법, 헤맨 곳) |
+| `plan.html` | 작업 계획 |
 | `tools/split_assets.py` | 큰 스캔 파일을 90MB 조각으로 나누기 |
 
 ### 자산과 출처
