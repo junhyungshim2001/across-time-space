@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
-import { cableCars } from './cablecar.js?v=20261214d';   // globe.js와 똑같은 주소여야 같은 케이블카를 함께 씁니다
+import { cableCars, ROUTE, routePosition } from './cablecar.js?v=20261214d';   // globe.js와 똑같은 주소여야 같은 케이블카를 함께 씁니다
+import { ringGame } from './game.js?v=20261214h';        // 샌프란 링 게임 (링 띄우기, 점수, 30초)
 
 // 장소별 설정. 카메라 값은 화면을 보며 맞추는 숫자입니다.
 const PLACE_SCENES = {
@@ -126,7 +127,8 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
   controls.enableDamping = true;
   controls.enabled = false;                       // 장면이 열렸을 때만 켭니다
 
-  scene.add(new SparkRenderer({ renderer }));     // 스플랫은 이 한 줄이 그립니다
+  const spark = new SparkRenderer({ renderer });  // 스플랫은 이 물체가 그립니다
+  scene.add(spark);
   scene.add(new THREE.AmbientLight(0xffffff, 0.9));   // 스플랫은 조명이 필요 없지만 GLB는 필요합니다
   const sun = new THREE.DirectionalLight(0xffffff, 1.6);
   sun.position.set(2, 4, 3);
@@ -187,6 +189,7 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
     if (!openId || !polaroid) return false;
     const rect = canvas.getBoundingClientRect();
     pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    if (ringGame.split) return false;               // 게임 중(반반 화면)에는 폴라로이드를 누를 수 없습니다
     raycaster.setFromCamera(pointer, camera);
     return raycaster.intersectObjects(polaroid.userData.targets, false).length > 0;
   }
@@ -238,8 +241,8 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
       // 케이블카 2대 묶음. 한 번 불러오면 다음에 들어올 때는 바로 씁니다
       jobs.push(cableCars.load(config.cableCar).then(carGroup => {
         if (token !== openToken) return;          // 그 사이에 닫았으면 버립니다
-        extras.push(carGroup);
-        scene.add(carGroup);
+        extras.push(carGroup, ringGame.group);    // 링 묶음도 케이블카와 같이 넣고, 나갈 때 같이 뺍니다
+        scene.add(carGroup, ringGame.group);
         hasCableCars = true;
       }));
     }
@@ -267,7 +270,7 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
     extras = [];
     polaroid = null;
     canvas.style.cursor = '';
-    if (hasCableCars) { cableCars.stopSimulation(); hasCableCars = false; }   // 장면을 나가면 차를 세웁니다
+    if (hasCableCars) { ringGame.stop(); cableCars.stopSimulation(); hasCableCars = false; }   // 장면을 나가면 게임을 끄고 차를 세웁니다
     controls.enabled = false;
     openId = null;
   }
@@ -279,14 +282,72 @@ export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = 
 
   function render(dt = 0, realElapsed = dt) {
     walk(dt);
-    if (hasCableCars) cableCars.update(dt, realElapsed);
+    if (hasCableCars) {
+      cableCars.update(dt, realElapsed);            // 1) 차를 먼저 움직이고
+      ringGame.update(realElapsed);                 // 2) 그 자리에서 링을 먹었는지 봅니다
+    }
     if (polaroid) {                                  // 천천히 돌면서 위아래로 떠다녀서, 누를 수 있는 물건임을 알립니다
       polaroidTime += realElapsed;
       polaroid.userData.spinner.rotation.y = polaroidTime * 0.7;
       polaroid.position.y = polaroid.userData.baseY + Math.sin(polaroidTime * 1.6) * 0.06 * polaroid.scale.y;
     }
+    if (hasCableCars && ringGame.split) { renderSplit(); return; }   // 게임 중에는 화면을 반으로 나눠 그립니다
+    if (splitOn) endSplit();
     controls.update();
     renderer.render(scene, camera);
+  }
+
+  // ───────── 링 게임 중 반반 화면 ─────────
+  // 카메라 두 대가 각자 케이블카 한 대를 뒤에서 따라갑니다. 숫자를 바꾸면 보는 각도가 바뀝니다.
+  const FOLLOW_BACK = 1.5;      // 차 뒤로 얼마나 떨어질지
+  const FOLLOW_UP = 0.8;        // 차 위로 얼마나 올라갈지
+  const FOLLOW_AHEAD = 1.5;     // 차 앞 어디를 바라볼지 (멀수록 먼 곳을 봅니다)
+  const followCameras = [new THREE.PerspectiveCamera(60, 1, 0.05, 5000), new THREE.PerspectiveCamera(60, 1, 0.05, 5000)];
+  const followTarget = new THREE.Vector3();
+  const canvasSize = new THREE.Vector2();
+  const slope = Math.tan(THREE.MathUtils.degToRad(Math.abs(ROUTE.pitchDeg)));   // 언덕 기울기 (1 갈 때 내려가는 높이)
+  let splitOn = false;
+  let radialBefore = true;
+
+  function renderSplit() {
+    if (!splitOn) {
+      splitOn = true;
+      controls.enabled = false;                     // 게임 중에는 마우스로 시점을 돌리지 않습니다
+      // 스플랫은 뒤에서 앞으로 순서대로 그려야 합니다. Spark는 이 순서를 카메라 하나 기준으로만 정합니다.
+      // 두 카메라가 같은 방향을 보게 하고 "보는 방향의 깊이"로 순서를 정하면, 한 번 정한 순서를 둘이 같이 쓸 수 있습니다.
+      radialBefore = spark.sortRadial;
+      spark.sortRadial = false;
+      if (polaroid) polaroid.visible = false;       // 게임 중에는 폴라로이드를 숨깁니다
+    }
+    renderer.getSize(canvasSize);
+    const half = canvasSize.x / 2;
+    const lanes = [...cableCars.cars].sort((a, b) => a.x - b.x);   // 왼쪽 차선의 차가 왼쪽 화면
+    renderer.setScissorTest(true);                  // 정해 준 네모 안에만 그리게 합니다
+    lanes.forEach((car, index) => {
+      const view = followCameras[index];
+      routePosition(car.p, car.x, view.position);   // 차의 자리에서
+      followTarget.copy(view.position);
+      view.position.y += FOLLOW_UP + FOLLOW_BACK * slope;   // 위로, 그리고 언덕 위쪽(뒤)으로 물러납니다
+      view.position.z += FOLLOW_BACK;
+      followTarget.y -= FOLLOW_AHEAD * slope;       // 차보다 앞(언덕 아래)을 바라봅니다
+      followTarget.z -= FOLLOW_AHEAD;
+      view.lookAt(followTarget);
+      view.aspect = half / canvasSize.y;
+      view.updateProjectionMatrix();
+      renderer.setViewport(index * half, 0, half, canvasSize.y);
+      renderer.setScissor(index * half, 0, half, canvasSize.y);
+      renderer.render(scene, view);
+    });
+    renderer.setScissorTest(false);
+  }
+
+  function endSplit() {
+    splitOn = false;
+    spark.sortRadial = radialBefore;
+    if (polaroid) polaroid.visible = true;
+    renderer.getSize(canvasSize);
+    renderer.setViewport(0, 0, canvasSize.x, canvasSize.y);
+    controls.enabled = openId !== null;
   }
 
   return {

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createPlaceScenes } from './scene.js?v=20261214d';
+import { createPlaceScenes } from './scene.js?v=20261214h';
 import { setupMemory } from './memory.js?v=20261214c';
 import { cableCars } from './cablecar.js?v=20261214d';
 import { setupClockPanel, LED_HEX } from './clock.js?v=20261214b';
