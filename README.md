@@ -10,8 +10,8 @@
 | 디지털 트윈 페이지 | https://junhyungshim2001.github.io/across-time-space/ |
 | 폰 조종기 | https://junhyungshim2001.github.io/across-time-space/phone-control.html |
 | 캐릭터 미리보기 | https://junhyungshim2001.github.io/across-time-space/characters.html |
-| **시연 영상** (실물 부착 → 실물 조작 → 3D 반영 → 유용 기능) | https://drive.google.com/file/d/1wYDU8GMSW5mGq-3zcxlz4v9if4_sZmIi/view?usp=sharing |
-| 영상: 게임 플레이 (센서) | https://drive.google.com/file/d/1lM35uY6x4dTjvxGYGTcU8I0V7l_7CrVM/view?usp=sharing |
+| **시연 영상 ①** 실물 지구본 (부착한 스위치 · 자석 비행기 → 웹 지구본에 반영) | https://drive.google.com/file/d/1wYDU8GMSW5mGq-3zcxlz4v9if4_sZmIi/view?usp=sharing |
+| **시연 영상 ②** 게임 플레이 (MPU6050 · 폰을 들고 조종하는 모습) | https://drive.google.com/file/d/1lM35uY6x4dTjvxGYGTcU8I0V7l_7CrVM/view?usp=sharing |
 | 영상: 게임 플레이 (화면 녹화) | https://drive.google.com/file/d/1LEtEo7KTAUpiR3bNaUL-jNzEmuwPuLg6/view?usp=sharing |
 | 영상: 웹 지구본 (화면 녹화) | https://drive.google.com/file/d/1fc-u-cu_bcPQKdIzb6lbPPoaVBnx6F01/view?usp=sharing |
 | 지구본 제작 가이드 (그림으로 된 단계별 안내) | https://junhyungshim2001.github.io/across-time-space/guide/ |
