@@ -10,12 +10,13 @@
 | 디지털 트윈 페이지 | https://junhyungshim2001.github.io/across-time-space/ |
 | 폰 조종기 | https://junhyungshim2001.github.io/across-time-space/phone-control.html |
 | 캐릭터 미리보기 | https://junhyungshim2001.github.io/across-time-space/characters.html |
-| 시연 영상 (실물 → 3D 반영 → 유용 기능) | 촬영 후 추가 |
+| **시연 영상** (실물 부착 → 실물 조작 → 3D 반영 → 유용 기능) | https://drive.google.com/file/d/1wYDU8GMSW5mGq-3zcxlz4v9if4_sZmIi/view?usp=sharing |
 | 영상: 게임 플레이 (센서) | https://drive.google.com/file/d/1lM35uY6x4dTjvxGYGTcU8I0V7l_7CrVM/view?usp=sharing |
 | 영상: 게임 플레이 (화면 녹화) | https://drive.google.com/file/d/1LEtEo7KTAUpiR3bNaUL-jNzEmuwPuLg6/view?usp=sharing |
 | 영상: 웹 지구본 (화면 녹화) | https://drive.google.com/file/d/1fc-u-cu_bcPQKdIzb6lbPPoaVBnx6F01/view?usp=sharing |
 | 지구본 제작 가이드 (그림으로 된 단계별 안내) | https://junhyungshim2001.github.io/across-time-space/guide/ |
 | 작업 계획 | https://junhyungshim2001.github.io/across-time-space/plan.html |
+| 학습 기록 (TIL 전체) | [`docs/TIL_LOG.md`](docs/TIL_LOG.md) |
 | ESP32 발행기 소스 | [`esp32/main.py`](esp32/main.py) → [`esp32/globe_auto.py`](esp32/globe_auto.py) |
 
 보드와 브로커가 없어도 페이지를 열면 바로 볼 수 있습니다. 방법은 [3. 사용법](#3-사용법)의 "보드 없이 보기"에 있습니다.
@@ -134,6 +135,10 @@ py -m mpremote connect COM4 cp esp32/main.py :main.py
 
 왼쪽부터 한국(리드 스위치), 샌프란시스코(리드 스위치), 버지니아 비치(접촉 스위치)입니다. 폼 양면테이프로 지구본의 실제 위치에 붙였고, 유리관이 바깥을 향합니다. 붙인 상태에서 세 곳 모두 자석에 반응하는 것을 확인했습니다.
 
+![웹이 보낸 색으로 켜진 LED](docs/img/led_on.jpg)
+
+위에서 본 모습입니다. 위쪽이 한국, 아래쪽이 샌프란시스코이고, 스위치 옆의 LED가 웹이 보낸 색으로 켜져 있습니다.
+
 ![브레드보드 배선](docs/img/breadboard.jpg)
 
 선은 지구본을 따라 내려와 받침대 옆의 브레드보드에 꽂힙니다.
@@ -172,6 +177,7 @@ py -m http.server 8123
 | `esp32/test_*.py` | 리드 스위치, 배선 합선, LED 시험 프로그램 |
 | `guide/` | 지구본 제작 가이드 (배선 그림, 단계별 확인 방법, 헤맨 곳) |
 | `plan.html` | 작업 계획 |
+| `docs/TIL_LOG.md` | 학습 기록 전체 (모르는 것, 헤맨 곳, 원리를 날마다 정리) |
 | `tools/split_assets.py` | 큰 스캔 파일을 90MB 조각으로 나누기 |
 
 ### 자산과 출처
@@ -236,7 +242,7 @@ py -m http.server 8123
 
 | 도구 | 쓴 곳 | 어떻게 |
 |---|---|---|
-| Claude Code | 웹 코드(`js/*`), 보드 코드(`esp32/*`), 제작 가이드, 학습 기록 | 요구와 규칙은 직접 정하고, 한 단계씩 만들게 한 뒤 실제 기기에서 확인했습니다. 실물 센서와 배선이 처음이라 그림으로 된 제작 가이드를 요청했고, 모르는 개념과 헤맨 곳은 TIL 문서로 매일 정리했습니다 |
+| Claude Code | 웹 코드(`js/*`), 보드 코드(`esp32/*`), 제작 가이드, 학습 기록 | 요구와 규칙은 직접 정하고, 한 단계씩 만들게 한 뒤 실제 기기에서 확인했습니다. 실물 센서와 배선이 처음이라 그림으로 된 제작 가이드를 요청했고, 모르는 개념과 헤맨 곳은 [TIL 문서](docs/TIL_LOG.md)로 매일 정리했습니다 |
 | ChatGPT · Codex | 학기 초 실습 코드, 폰 조종기 첫 버전 | 만든 뒤 실제 폰에서 동작을 확인했습니다 |
 | Scaniverse | 360 영상 → 3DGS 학습 | 촬영 경로를 직접 계획하고 촬영했습니다 |
 | Meshy AI | 케이블카 모델, 첫 비행기 모델 | 참고 사진을 주고 결과를 골랐습니다 |
