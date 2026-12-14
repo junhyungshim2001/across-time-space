@@ -325,6 +325,7 @@ function backToGlobe() {
   carOnly.hidden = true;
   tryBox.hidden = true;
   carPanel.stopSimulation();
+  cableCars.reset();                                  // 장면을 나가면 케이블카 두 대를 출발점으로 돌려놓습니다 (다시 들어오면 처음 자리에서 시작)
   loadBar.hidden = true;
   for (const element of globeUi) element.hidden = false;
   controls.enabled = true;
