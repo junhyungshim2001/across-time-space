@@ -4,7 +4,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createPlaceScenes } from './scene.js';
 import { cableCars } from './cablecar.js';
-import { setupCableCarPanel } from './mqtt.js';
+import { setupClockPanel, LED_HEX } from './clock.js?v=20261214b';
+import { setupCableCarPanel } from './mqtt.js?v=20261214b';   // ?v=… : 고친 파일을 브라우저가 새로 받게 하는 표시
 
 // ───────── 1. 설정값 (숫자를 바꾸며 실험하는 곳) ─────────
 const EARTH_RADIUS = 1;          // 지구 반지름. 모든 크기의 기준
@@ -222,7 +223,8 @@ canvas.addEventListener('pointercancel', endDrag);
 // 누가 불렀는지와 상관없이 onArrive(place)만 부르면 그 장소의 장면이 열립니다.
 const places = createPlaceScenes(renderer, canvas);
 
-const globeUi = [document.getElementById('title'), document.getElementById('labels'), document.getElementById('status')];
+const globeUi = [document.getElementById('title'), document.getElementById('labels'), document.getElementById('status'),
+  document.getElementById('clockPanel')];
 const arriveBox = document.getElementById('arrive');
 const arriveName = document.getElementById('arriveName');
 const arriveText = document.getElementById('arriveText');
@@ -238,6 +240,12 @@ const carOnly = document.getElementById('carOnly');   // 그 안에서 케이블
 // 연결 화면을 준비합니다. 실물 지구본에서 도착 신호가 오면 arriveFromDevice(장소 id)를 부릅니다
 const carPanel = setupCableCarPanel(cableCars, id => arriveFromDevice(id));
 const speedValue = document.getElementById('speedValue');
+// 세 곳의 시간과 전구 색 (clock.js). 색이 정해질 때마다 지구본 위 점을 그 색으로 칠하고,
+// 같은 값을 MQTT로 실물 지구본에 보냅니다. 연결 전이면 화면에만 나타납니다.
+const clock = setupClockPanel(PLACES, colors => {
+  for (const place of PLACES) place.marker.material.color.set(LED_HEX[colors[place.id]]);
+  return carPanel.sendLed ? carPanel.sendLed(colors) : false;
+});
 
 // 이동 속도 단계. 버튼을 누를 때마다 한 칸씩 옮깁니다.
 const SPEED_STEPS = [0.25, 0.5, 1, 2, 4, 8];
@@ -487,4 +495,5 @@ window.__globe = {
   },
   arriveFromDevice,   // 기기 없이 시험: __globe.arriveFromDevice('sf')
   get flyingTo() { return deviceFlight ? deviceFlight.id : null; },
+  clock,              // 시험: __globe.clock.set('sf', 'red')
 };

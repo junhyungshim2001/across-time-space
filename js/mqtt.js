@@ -19,6 +19,7 @@ function brokerURL(value) {
 
 const topicOf = id => `khu/pcomp/${id}/sensor`;      // 폰·ESP32와 약속한 주소 형식
 const placeTopicOf = id => `khu/pcomp/${id}/place`;  // 실물 지구본의 도착 신호 주소 (ESP32의 globe_auto.py와 같음)
+const ledTopicOf = id => `khu/pcomp/${id}/led`;      // 웹이 실물 지구본의 전구(LED) 색을 보내는 주소
 
 function readForm() {
   const url = brokerURL($('mqttUrl').value);
@@ -32,13 +33,14 @@ function readForm() {
   if (ids.phone === ids.mpu) throw new Error('폰과 MPU의 ID는 서로 달라야 합니다.');
   // 주소(토픽) → 어느 차인지
   const routes = { [topicOf(ids.phone)]: 'phone', [topicOf(ids.mpu)]: 'mpu' };
-  return { url, username, password, routes, placeTopic: placeTopicOf(globeId) };
+  return { url, username, password, routes, placeTopic: placeTopicOf(globeId), ledTopic: ledTopicOf(globeId) };
 }
 
 // onPlace(장소 id): 지구본에서 도착 신호가 오면 부르는 함수. 장소 이름을 돌려줍니다 (모르는 id면 null).
 export function setupCableCarPanel(cableCars, onPlace = () => null) {
   let client = null;
   let placeCount = 0;                                 // 지구본에서 받은 도착 신호 수
+  let ledTopic = null;                                // 전구 색을 보낼 주소 (연결하면 정해짐)
   const received = { phone: 0, mpu: 0 };              // 차마다 받은 메시지 수
   const latency = { phone: null, mpu: null };         // 차마다 마지막 지연 시간(ms)
 
@@ -75,7 +77,8 @@ export function setupCableCarPanel(cableCars, onPlace = () => null) {
       clientId: 'cablecar-' + crypto.randomUUID(),     // 접속 이름은 매번 새로 만들어 겹치지 않게 합니다
       reconnectPeriod: 2000, connectTimeout: 10000, clean: true,
     });
-    $('topicInfo').textContent = topics.join('\n');
+    ledTopic = config.ledTopic;
+    $('topicInfo').textContent = topics.join('\n') + '\n보내는 주소: ' + ledTopic;
     $('disconnBtn').hidden = false;
 
     c.on('connect', () => {
@@ -147,5 +150,13 @@ export function setupCableCarPanel(cableCars, onPlace = () => null) {
     }
   }, 200);
 
-  return { disconnect, stopSimulation };
+  // 전구 색을 실물 지구본으로 보냅니다. colors 예: { sasaek: 'blue', sf: 'yellow', virginia: 'red' }
+  // 듣기(구독)와 반대 방향인 보내기(발행)입니다. 연결되어 있지 않으면 보내지 않고 false를 돌려줍니다.
+  function sendLed(colors) {
+    if (!client || !client.connected || !ledTopic) return false;
+    client.publish(ledTopic, JSON.stringify(colors), { qos: 0 });
+    return true;
+  }
+
+  return { disconnect, stopSimulation, sendLed };
 }

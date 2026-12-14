@@ -57,6 +57,26 @@
   @media (max-width: 720px) { #sfPanel { top: 122px; max-height: calc(100vh - 140px); } }
   /* 화면이 좁으면 위쪽 막대와 겹치지 않게 속도 버튼을 한 줄 아래로 내립니다 */
   @media (max-width: 720px) { #speedBox { top: 68px; } }
+  /* 세 곳의 지금 시간과 전구 (지구본 화면 왼쪽) */
+  #clockPanel { position: fixed; left: 20px; top: 84px; width: 250px; max-width: calc(100vw - 40px);
+    padding: 10px 12px; border-radius: 12px; background: rgba(6, 11, 18, .86); font-size: 12px; color: #9fb3c4; }
+  #clockToggle { font: inherit; font-size: 13px; font-weight: bold; color: #e6eef5; background: transparent;
+    border: 0; padding: 2px 0; cursor: pointer; }
+  #clockPanel .city { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  #clockPanel .bulb { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--c);
+    box-shadow: 0 0 12px 2px var(--c); transition: background .4s, box-shadow .4s; }
+  #clockPanel .who { flex: 1; min-width: 0; }
+  #clockPanel .who b { display: block; color: #e6eef5; font-size: 13px; }
+  #clockPanel .who .time { display: block; color: #e6eef5; font-variant-numeric: tabular-nums; }
+  #clockPanel .who small { display: block; font-size: 11px; margin-top: 2px; }
+  #clockPanel .pick { display: flex; flex-direction: column; gap: 4px; }
+  #clockPanel .pick button { width: 16px; height: 16px; padding: 0; border-radius: 50%; cursor: pointer;
+    background: var(--c); border: 2px solid rgba(6, 11, 18, .86); outline: 1px solid #3d5568; }
+  #clockPanel .pick button.on { outline: 2px solid #ffffff; }
+  #clockAuto { font: inherit; font-size: 12px; width: 100%; margin-top: 10px; padding: 6px; border-radius: 8px;
+    border: 1px solid #ffd24a; background: transparent; color: #ffd24a; cursor: pointer; }
+  #clockPanel .foot { margin-top: 10px; font-size: 11px; line-height: 1.5; }
+  @media (max-width: 720px) { #clockPanel { top: auto; bottom: 44px; left: 12px; } }
   [hidden] { display: none !important; }
 </style>
 
@@ -82,6 +102,20 @@
 </div>
 
 <div id="labels"></div>
+
+<!-- 세 곳의 지금 시간과 전구 색. 색 점을 누르면 시연용으로 그 색에 고정합니다 (js/clock.js) -->
+<div id="clockPanel">
+  <button id="clockToggle" type="button">세 곳의 지금 ▾</button>
+  <div id="clockBody">
+    <div id="clockRows"></div>
+    <button id="clockAuto" type="button" hidden>실시간 색으로 되돌리기</button>
+    <div class="foot">
+      <div>색 점을 누르면 그 색으로 고정 (시연용)</div>
+      <div id="clockSource">일출·일몰: 받는 중…</div>
+      <div id="clockSend">실물 전구: 기기 연결 전 (화면에만 표시)</div>
+    </div>
+  </div>
+</div>
 
 <div id="arrive" hidden>
   <b id="arriveName"></b>
@@ -141,6 +175,7 @@
 
 <div id="status"></div>
 
-<script type="module" src="./js/globe.js"></script>
+<!-- ?v=… 는 파일을 고쳤다는 표시입니다. 숫자가 바뀌면 브라우저가 예전에 받아 둔 파일 대신 새 파일을 받습니다 -->
+<script type="module" src="./js/globe.js?v=20261214b"></script>
 </body>
 </html>
