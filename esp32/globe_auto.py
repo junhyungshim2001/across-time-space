@@ -18,6 +18,10 @@ cablecar_auto.py 에 "지구본 도착 감지"를 더한 파일입니다. 케이
        웹이 정하는 색: 오전 노랑, 오후 빨강, 밤 파랑. 도착한 장소의 LED는 잠깐 흰색이 됩니다.
      보내기(센서 -> 웹)와 받기(웹 -> LED)를 같은 MQTT 연결로 합니다. 그래서 양방향입니다.
 
+  5. MPU6050 이 없거나 선이 빠져도 멈추지 않습니다. 지구본(도착 감지)과 LED는 계속 동작합니다.
+       센서가 빠지면 케이블카에 "멈춤"을 한 번 보내고, 3초마다 센서를 다시 찾습니다.
+       다시 연결되면 기울기 보내기가 저절로 돌아옵니다.
+
 보드 LED 색:  빨강 = 와이파이 연결 중 / 문제 발생
          노랑 = 시간 맞추는 중
          파랑 = MQTT 연결 중
@@ -46,6 +50,8 @@ DIRECTION = 1                          # 기울인 방향과 차가 가는 방�
 SEND_EVERY_MS = 100                    # 0.1초마다 보냅니다
 RETRY_SECONDS = 3                      # 문제가 생기면 이만큼 쉬고 다시 시도
 MPU_ADDRESS = 0x68
+MPU_RETRY_MS = 3000                    # 센서가 없을 때 이만큼마다 다시 찾아봅니다
+PING_EVERY_MS = 10000                  # 보낼 것이 없을 때 이만큼마다 브로커에 "살아 있다"고 알립니다
 
 STOP_MESSAGE = json.dumps({"gamma": 0, "active": False}).encode("utf-8")
 
@@ -66,6 +72,7 @@ LED_PINS = [1, 2, 12]                      # PLACES 와 같은 순서: 한국, �
 # 웹이 보내는 색 이름 -> (빨강, 초록, 파랑). 0~255 중 작은 값을 써서 눈부심과 전류를 줄입니다.
 CITY_COLORS = {"yellow": (40, 28, 0), "red": (40, 0, 0), "blue": (0, 0, 40)}
 CITY_WHITE = (30, 30, 30)                  # 도착했을 때 잠깐 켜는 흰색
+LED_REFRESH_MS = 1000                      # 색이 그대로여도 1초마다 다시 보냅니다 (아래 설명)
 city_leds = [neopixel.NeoPixel(Pin(number, Pin.OUT), 1) for number in LED_PINS]
 city_color = [OFF] * len(LED_PINS)         # 웹에서 받은 색. 아직 못 받았으면 꺼 둡니다
 city_shown = [None] * len(LED_PINS)        # 지금 LED에 실제로 켜져 있는 색
@@ -77,7 +84,10 @@ def show(color):
 
 
 def show_city(index, color):
-    if city_shown[index] != color:         # 색이 바뀔 때만 LED에 다시 보냅니다
+    # 색이 바뀔 때만 LED에 보냅니다. 다만 1초마다 city_shown 을 지워서 한 번씩 다시 보내게 합니다.
+    # 이유: WS2812 LED는 전원이 잠깐만 끊겨도 꺼진 채로 다시 켜집니다. 눌러 붙인 선이 흔들려
+    # 꺼졌을 때, 색을 다시 보내 주지 않으면 계속 꺼져 있습니다.
+    if city_shown[index] != color:
         city_leds[index][0] = color
         city_leds[index].write()
         city_shown[index] = color
@@ -177,13 +187,15 @@ def sync_time():
 
 
 def open_mpu():
-    i2c = I2C(0, sda=Pin(8), scl=Pin(9), freq=100000)
-    if MPU_ADDRESS not in i2c.scan():
-        raise OSError("MPU6050 not found at 0x68 (check wiring)")
-    i2c.writeto_mem(MPU_ADDRESS, 0x6B, b"\x01")    # 잠자기 해제
-    i2c.writeto_mem(MPU_ADDRESS, 0x1C, b"\x00")    # 가속도 범위 ±2g
-    time.sleep_ms(200)
-    return i2c
+    # 센서를 깨웁니다. 센서가 없거나 선이 빠져 있으면 None 을 돌려줍니다.
+    # 예전에는 여기서 프로그램 전체가 멈췄습니다. 지금은 센서 없이도 지구본과 LED가 동작합니다.
+    try:
+        i2c = I2C(0, sda=Pin(8), scl=Pin(9), freq=100000)
+        i2c.writeto_mem(MPU_ADDRESS, 0x6B, b"\x01")    # 잠자기 해제
+        i2c.writeto_mem(MPU_ADDRESS, 0x1C, b"\x00")    # 가속도 범위 ±2g
+        return i2c
+    except OSError:                                    # 센서가 대답하지 않음
+        return None
 
 
 def read_tilt(i2c):
@@ -249,7 +261,9 @@ def connect_mqtt():
 def run_once():
     global skip_ssid
     show(RED)
-    i2c = open_mpu()                   # 센서부터 확인합니다. 없으면 네트워크는 건드리지 않습니다
+    i2c = open_mpu()                   # 센서가 없으면 None. 그래도 계속 진행합니다
+    if i2c is None:
+        print("MPU6050: not found. Globe and LEDs still work. Looking again every 3 s.")
     pins = open_places()
     since = [None] * len(pins)
     sent = [False] * len(pins)
@@ -271,6 +285,9 @@ def run_once():
     flash_until = time.ticks_ms()      # 이 시각까지 LED를 흰색으로 둡니다
     flash_place = None                 # 방금 도착한 장소의 번호 (PLACES 에서 몇 번째인지)
     shown = GREEN
+    next_mpu_try = time.ticks_add(time.ticks_ms(), MPU_RETRY_MS)   # 센서를 다시 찾아볼 시각
+    last_sent = time.ticks_ms()        # 브로커에 마지막으로 무언가 보낸 시각
+    last_refresh = time.ticks_ms()     # 도시 LED에 색을 마지막으로 다시 보낸 시각
 
     sample = 0
     try:
@@ -278,10 +295,33 @@ def run_once():
             if not wlan.isconnected():
                 raise OSError("Wi-Fi lost")
 
-            gamma, beta = read_tilt(i2c)
-            # gamma: 케이블카와 술래잡기의 좌우, beta: 술래잡기의 앞뒤. 케이블카는 gamma만 봅니다
-            message = json.dumps({"gamma": gamma, "beta": beta, "active": True}).encode("utf-8")
-            client.publish(TOPIC, message, retain=False, qos=0)
+            tilt = None                            # 이번에 읽은 기울기. 센서가 없으면 None 으로 남습니다
+            if i2c is not None:
+                try:
+                    tilt = read_tilt(i2c)
+                except OSError:                    # 읽다가 실패: 선이 빠졌습니다
+                    i2c = None
+                    client.publish(TOPIC, STOP_MESSAGE, retain=False, qos=0)   # 케이블카를 멈춥니다
+                    last_sent = time.ticks_ms()
+                    next_mpu_try = time.ticks_add(last_sent, MPU_RETRY_MS)
+                    print("MPU6050: lost. Globe and LEDs keep working.")
+            elif time.ticks_diff(time.ticks_ms(), next_mpu_try) >= 0:
+                i2c = open_mpu()                   # 3초마다 센서를 다시 찾아봅니다
+                next_mpu_try = time.ticks_add(time.ticks_ms(), MPU_RETRY_MS)
+                if i2c is not None:
+                    print("MPU6050: connected again")
+
+            if tilt is not None:
+                gamma, beta = tilt
+                # gamma: 케이블카와 술래잡기의 좌우, beta: 술래잡기의 앞뒤. 케이블카는 gamma만 봅니다
+                message = json.dumps({"gamma": gamma, "beta": beta, "active": True}).encode("utf-8")
+                client.publish(TOPIC, message, retain=False, qos=0)
+                last_sent = time.ticks_ms()
+            elif time.ticks_diff(time.ticks_ms(), last_sent) >= PING_EVERY_MS:
+                # 기울기를 안 보내는 동안에는 조용해서, 브로커가 "꺼졌나?" 하고 연결을 끊을 수 있습니다.
+                # 그래서 10초마다 짧은 신호(ping)를 보냅니다.
+                client.ping()
+                last_sent = time.ticks_ms()
 
             # 지구본: 도착이 확정된 장소가 있으면 같은 MQTT 연결로 한 번 알립니다
             now = time.ticks_ms()
@@ -302,11 +342,18 @@ def run_once():
             if color != shown:                     # 색이 바뀔 때만 LED를 다시 씁니다
                 show(color)
                 shown = color
+            if time.ticks_diff(now, last_refresh) >= LED_REFRESH_MS:
+                last_refresh = now
+                for i in range(len(city_leds)):    # "켜져 있는 색" 기록을 지워서 아래에서 다시 보내게 합니다
+                    city_shown[i] = None
             for i in range(len(city_leds)):        # 도시 LED: 받은 색으로, 방금 도착한 곳만 잠깐 흰색
                 show_city(i, CITY_WHITE if flashing and i == flash_place else city_color[i])
 
             if sample % 20 == 0:                   # 2초에 한 번만 화면에 찍습니다
-                print("gamma: %7.2f deg   beta: %7.2f deg" % (gamma, beta))
+                if tilt is not None:
+                    print("gamma: %7.2f deg   beta: %7.2f deg" % (gamma, beta))
+                else:
+                    print("MPU6050: not connected (globe and LEDs still work)")
             sample += 1
             time.sleep_ms(SEND_EVERY_MS)
     finally:
