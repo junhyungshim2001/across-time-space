@@ -2,6 +2,7 @@
 // 지구본과 같은 화면(렌더러)을 쓰고, 그릴 대상만 바꿉니다.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
 import { cableCars } from './cablecar.js';
 
@@ -15,6 +16,7 @@ const PLACE_SCENES = {
     cameraTarget: [-3.2, 0.8, 5.3],      // 케이블카 출발 위치를 바라봅니다
     flipUpsideDown: true,                // 이 파일은 위아래가 뒤집혀 저장돼 있어서 돌려 세웁니다
     cableCar: './assets/cablecar.glb',
+    polaroid: { position: [-3.5, 0.78, 5.72], size: 0.1 },   // 추억 사진을 여는 폴라로이드 카메라의 자리와 크기
   },
   sasaek: {
     splat: './assets/sasaek.spz',
@@ -23,9 +25,65 @@ const PLACE_SCENES = {
     cameraPosition: [12.3, 5.0, 44.5],   // "We ♥ KHU" 문구 바로 앞에서 본관을 바라보는 구도
     cameraTarget: [5.7, 0, 24.6],
     flipUpsideDown: false,               // 이 파일은 이미 바로 서 있습니다 (돌리면 거꾸로 보임)
+    polaroid: { position: [9.13, 2.96, 40.65], size: 0.6 },   // "We ♥ KHU" 문구 왼쪽 위
   },
-  // virginia: 아직 스캔 파일이 없습니다
+  virginia: {
+    splat: './assets/virginia.spz',
+    parts: 2,
+    bytes: 101422063,
+    cameraPosition: [3.9, -0.1, 15],     // 모래사장 위 눈높이. 왼쪽이 바다, 오른쪽이 호텔 (이 스캔은 모래 높이가 y = -1.8쯤입니다)
+    cameraTarget: [3.9, -0.45, 7],
+    flipUpsideDown: false,               // 이 파일은 바로 서 있습니다
+    polaroid: { position: [2.7, -0.63, 12], size: 0.45 },
+  },
 };
+
+// ── 폴라로이드 카메라 (누르면 추억 사진 창이 열립니다) ──
+// 모델: "Retro Polaroid Camera" by Jackmcm (Sketchfab), CC BY 4.0
+const POLAROID_URL = './assets/polaroid.glb';
+let polaroidJob = null;                  // 한 번 불러오면 다음 장면에서도 같은 것을 씁니다
+function loadPolaroid() {
+  polaroidJob ??= new GLTFLoader().loadAsync(POLAROID_URL).then(async gltf => {
+    const model = gltf.scene;
+    // 이 파일은 색 그림을 예전 방식(specular-glossiness)으로 적어 두어서 three.js가 그림을 찾지 못합니다.
+    // 그래서 파일 안의 그림을 직접 꺼내 입힙니다. 파일 자체는 고치지 않습니다.
+    const old = gltf.parser.json.materials?.[0]?.extensions?.KHR_materials_pbrSpecularGlossiness;
+    const map = old?.diffuseTexture ? await gltf.parser.getDependency('texture', old.diffuseTexture.index) : null;
+    if (map) map.colorSpace = THREE.SRGBColorSpace;
+    model.traverse(object => {
+      if (!object.isMesh) return;
+      if (map) { object.material.map = map; object.material.color.set(0xffffff); }
+      object.material.metalness = 0;            // 금속처럼 계산하면 주변이 없는 곳에서 검게 보입니다
+      object.material.roughness = 0.6;
+      object.material.needsUpdate = true;
+    });
+    // 가운데가 원점, 가장 긴 변이 1이 되게 맞춥니다. 장면마다 size만 곱하면 됩니다.
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3());
+    model.position.sub(box.getCenter(new THREE.Vector3()));
+    const spinner = new THREE.Group();            // 천천히 도는 부분
+    spinner.add(model);
+    spinner.scale.setScalar(1 / Math.max(size.x, size.y, size.z));
+    // "추억 보기" 이름표: 항상 화면을 보는 그림(Sprite)입니다
+    const paper = document.createElement('canvas');
+    paper.width = 320; paper.height = 96;
+    const pen = paper.getContext('2d');
+    pen.fillStyle = 'rgba(6, 11, 18, .85)'; pen.strokeStyle = '#ffd24a'; pen.lineWidth = 5;
+    pen.beginPath(); pen.roundRect(4, 4, 312, 88, 30); pen.fill(); pen.stroke();
+    pen.fillStyle = '#ffd24a'; pen.font = 'bold 44px "Malgun Gothic", sans-serif';
+    pen.textAlign = 'center'; pen.textBaseline = 'middle'; pen.fillText('추억 보기', 160, 50);
+    const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(paper), depthTest: false }));
+    label.scale.set(1.1, 0.33, 1);
+    label.position.y = 0.85;
+    // 누르기 쉽도록, 보이지 않는 공으로 카메라보다 넉넉한 범위를 잡습니다
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(0.7), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    const root = new THREE.Group();
+    root.add(spinner, label, hit);
+    root.userData = { spinner, targets: [hit, label] };
+    return root;
+  });
+  return polaroidJob;
+}
 
 // GitHub는 100MB가 넘는 파일을 받지 않아서, 큰 스캔 파일은 90MB 조각으로 올려 두었습니다.
 // 조각을 모두 받아 순서대로 이어 붙이면 원래 파일과 똑같은 바이트가 됩니다.
@@ -59,7 +117,7 @@ async function downloadInParts(baseUrl, parts, totalBytes, onProgress) {
   return whole;
 }
 
-export function createPlaceScenes(renderer, canvas) {
+export function createPlaceScenes(renderer, canvas, { onPolaroid = () => {} } = {}) {
   const scene = new THREE.Scene();
   // 마지막 숫자(far)는 "이 거리보다 먼 것은 그리지 않는다"는 한계입니다.
   // 200이면 먼 배경이 잘려서, 멀리까지 보이도록 크게 잡았습니다.
@@ -118,6 +176,32 @@ export function createPlaceScenes(renderer, canvas) {
   let extras = [];          // 케이블카처럼 함께 올린 물체들
   let hasCableCars = false; // 지금 장면에 케이블카가 있는가
   let openToken = 0;        // 불러오는 도중 닫았을 때, 늦게 도착한 결과를 버리기 위한 번호
+  let polaroid = null;      // 지금 장면에 놓인 폴라로이드 카메라
+  let polaroidTime = 0;
+
+  // ── 폴라로이드 누르기 ──
+  // 화면의 한 점에서 3D 공간으로 보이지 않는 선(ray)을 쏘아서, 그 선이 카메라에 닿는지 봅니다.
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  function hitsPolaroid(event) {
+    if (!openId || !polaroid) return false;
+    const rect = canvas.getBoundingClientRect();
+    pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    return raycaster.intersectObjects(polaroid.userData.targets, false).length > 0;
+  }
+  let downAt = null;        // 누르기 시작한 자리. 끌어서 시점을 돌린 것과 '누른 것'을 구별합니다
+  canvas.addEventListener('pointerdown', event => { downAt = openId ? [event.clientX, event.clientY] : null; });
+  canvas.addEventListener('pointerup', event => {
+    if (!downAt) return;
+    const moved = Math.hypot(event.clientX - downAt[0], event.clientY - downAt[1]);
+    downAt = null;
+    if (moved < 6 && hitsPolaroid(event)) onPolaroid(openId);
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (!openId || event.buttons) return;
+    canvas.style.cursor = hitsPolaroid(event) ? 'pointer' : '';   // 카메라 위에서는 손가락 모양
+  });
 
   function has(id) { return id in PLACE_SCENES; }
 
@@ -159,6 +243,17 @@ export function createPlaceScenes(renderer, canvas) {
         hasCableCars = true;
       }));
     }
+    if (config.polaroid) {
+      jobs.push(loadPolaroid().then(object => {
+        if (token !== openToken) return;
+        object.position.set(...config.polaroid.position);
+        object.scale.setScalar(config.polaroid.size);
+        object.userData.baseY = object.position.y;   // 기준 높이. 여기서 위아래로 살짝 떠다닙니다
+        polaroid = object;
+        extras.push(object);
+        scene.add(object);
+      }).catch(error => console.warn('폴라로이드 카메라를 불러오지 못했습니다', error)));   // 없어도 장면은 열립니다
+    }
     await Promise.all(jobs);
     if (token !== openToken) return null;
     return (performance.now() - startedAt) / 1000;
@@ -170,6 +265,8 @@ export function createPlaceScenes(renderer, canvas) {
     if (splat) { scene.remove(splat); splat.dispose?.(); splat = null; }
     for (const object of extras) scene.remove(object);
     extras = [];
+    polaroid = null;
+    canvas.style.cursor = '';
     if (hasCableCars) { cableCars.stopSimulation(); hasCableCars = false; }   // 장면을 나가면 차를 세웁니다
     controls.enabled = false;
     openId = null;
@@ -183,6 +280,11 @@ export function createPlaceScenes(renderer, canvas) {
   function render(dt = 0, realElapsed = dt) {
     walk(dt);
     if (hasCableCars) cableCars.update(dt, realElapsed);
+    if (polaroid) {                                  // 천천히 돌면서 위아래로 떠다녀서, 누를 수 있는 물건임을 알립니다
+      polaroidTime += realElapsed;
+      polaroid.userData.spinner.rotation.y = polaroidTime * 0.7;
+      polaroid.position.y = polaroid.userData.baseY + Math.sin(polaroidTime * 1.6) * 0.06 * polaroid.scale.y;
+    }
     controls.update();
     renderer.render(scene, camera);
   }
@@ -191,6 +293,7 @@ export function createPlaceScenes(renderer, canvas) {
     has, open, close, resize, render,
     setSpeedScale(value) { speedScale = value; },
     get openId() { return openId; },
+    get polaroid() { return polaroid; },                  // 자리를 맞출 때 콘솔에서 옮겨 보려고 열어 둡니다
     scene, camera, controls,                              // 시점을 맞출 때 콘솔에서 들여다보려고 열어 둡니다
   };
 }

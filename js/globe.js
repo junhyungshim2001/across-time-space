@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createPlaceScenes } from './scene.js';
+import { createPlaceScenes } from './scene.js?v=20261214c';
+import { setupMemory } from './memory.js?v=20261214c';
 import { cableCars } from './cablecar.js';
 import { setupClockPanel, LED_HEX } from './clock.js?v=20261214b';
 import { setupCableCarPanel } from './mqtt.js?v=20261214b';   // ?v=… : 고친 파일을 브라우저가 새로 받게 하는 표시
@@ -221,7 +222,9 @@ canvas.addEventListener('pointercancel', endDrag);
 // ───────── 8. 도착 판정과 장면 열기 ─────────
 // 입력(마우스·나중의 리드 스위치)과 반응(장면 열기)을 나누는 연결점입니다.
 // 누가 불렀는지와 상관없이 onArrive(place)만 부르면 그 장소의 장면이 열립니다.
-const places = createPlaceScenes(renderer, canvas);
+// 추억 화면(사진·글귀·노래). 장소로 가는 동안 보여 주고, 장면 안의 폴라로이드를 누르면 다시 엽니다 (memory.js)
+const memory = setupMemory({ onBack: () => backToGlobe() });
+const places = createPlaceScenes(renderer, canvas, { onPolaroid: id => memory.showPopup(id) });
 
 const globeUi = [document.getElementById('title'), document.getElementById('labels'), document.getElementById('status'),
   document.getElementById('clockPanel')];
@@ -235,6 +238,7 @@ const placeInfo = document.getElementById('placeInfo');
 const loadBar = document.getElementById('loadBar');
 const loadFill = document.getElementById('loadFill');
 const speedBox = document.getElementById('speedBox');
+const sceneHint = document.getElementById('sceneHint');   // 폴라로이드 안내 글 (장소 장면에서만 보임)
 const sfPanel = document.getElementById('sfPanel');   // 기기 연결 화면 (지구본 화면과 샌프란 장면에서 보임)
 const carOnly = document.getElementById('carOnly');   // 그 안에서 케이블카에만 쓰는 부분
 // 연결 화면을 준비합니다. 실물 지구본에서 도착 신호가 오면 arriveFromDevice(장소 id)를 부릅니다
@@ -270,13 +274,17 @@ async function openPlace(place) {
   if (!places.has(place.id)) {
     loadBar.hidden = true;
     arriveText.textContent = '도착했습니다. 이 장소의 장면은 아직 준비 중입니다.';
+    if (memory.has(place.id)) memory.showOnly(place.id);   // 3D 장면이 없어도 사진과 노래는 보여 줍니다
     return;
   }
+  // 장면을 내려받는 동안 추억 화면을 띄우고 그 장소의 노래를 틉니다
+  if (memory.has(place.id)) { memory.showLoading(place.id); arriveBox.hidden = true; }
   // 지구본 화면을 숨기고 장소 화면으로 바꿉니다
   controls.enabled = false;
   for (const element of globeUi) element.hidden = true;
   placeBar.hidden = false;
   speedBox.hidden = false;
+  sceneHint.hidden = false;
   sfPanel.hidden = place.id !== 'sf';                // 장면 안에서는 샌프란에서만 연결 화면을 보여 줍니다
   carOnly.hidden = place.id !== 'sf';                // 케이블카 버튼과 상태도 샌프란에서만
   loadBar.hidden = false;
@@ -289,22 +297,28 @@ async function openPlace(place) {
       const percent = Math.round(fraction * 100);
       loadFill.style.width = percent + '%';
       arriveText.textContent = fraction < 1 ? `${text} ${percent}%` : text;
+      memory.setProgress(arriveText.textContent, fraction);
     });
     if (seconds === null) return;                 // 불러오는 도중에 닫은 경우
     loadSeconds = seconds;
     arriveBox.hidden = true;
+    memory.setReady();                            // "장소로 들어가기" 버튼이 나타납니다
     console.log('[장면 준비 완료]', place.id, seconds.toFixed(1) + '초');
   } catch (error) {
     console.error(error);
     loadBar.hidden = true;
     arriveText.textContent = '장면을 불러오지 못했습니다: ' + (error?.message || error);
+    memory.setError(arriveText.textContent);
   }
 }
 
 function backToGlobe() {
   places.close();
+  memory.close();                                     // 지구본으로 돌아오면 추억 화면을 닫고
+  memory.stopMusic();                                 // 노래도 끕니다
   placeBar.hidden = true;
   speedBox.hidden = true;
+  sceneHint.hidden = true;
   sfPanel.hidden = false;                             // 지구본 화면에서는 연결 화면이 다시 보입니다
   carOnly.hidden = true;
   carPanel.stopSimulation();
@@ -315,7 +329,7 @@ function backToGlobe() {
   if (arrivedPlace) {
     arriveName.textContent = arrivedPlace.name;
     arriveText.textContent = '비행기가 아직 이곳에 있습니다.';
-    reopenBtn.hidden = !places.has(arrivedPlace.id);
+    reopenBtn.hidden = !(places.has(arrivedPlace.id) || memory.has(arrivedPlace.id));
     arriveBox.hidden = false;
   }
 }
@@ -329,6 +343,8 @@ export function onArrive(place) {
 export function onLeave(place) {
   console.log('[출발]', place.id);
   arriveBox.hidden = true;
+  memory.close();
+  memory.stopMusic();
 }
 
 // 실물 지구본에서 온 도착 신호를 처리합니다 (mqtt.js가 부릅니다).
@@ -340,6 +356,7 @@ function arriveFromDevice(id) {
   if (!place) return null;
   if (places.openId === place.id) return place.name;   // 이미 그 장면 안입니다. 같은 신호가 또 와도 다시 열지 않습니다
   if (deviceFlight === place) return place.name;       // 이미 그곳으로 날아가는 중입니다
+  if (memory.openFor === place.id && memory.mode !== 'popup') return place.name;   // 그 장소의 추억 화면이 이미 떠 있습니다
   if (places.openId) backToGlobe();                    // 다른 장면 안이면 먼저 지구본으로 돌아옵니다
   if (arrivedPlace && arrivedPlace !== place) onLeave(arrivedPlace);
   arrivedPlace = null;
@@ -496,4 +513,5 @@ window.__globe = {
   arriveFromDevice,   // 기기 없이 시험: __globe.arriveFromDevice('sf')
   get flyingTo() { return deviceFlight ? deviceFlight.id : null; },
   clock,              // 시험: __globe.clock.set('sf', 'red')
+  memory,
 };
