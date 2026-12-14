@@ -17,7 +17,9 @@ const DWELL_MS = 800;            // 가까이에서 이만큼 머물러야 도�
 const MAX_SPEED_DEG = 90;        // 비행기 최고 속도 (1초에 몇 도)
 const DEVICE_SPEED_DEG = 40;     // 실물 지구본 신호로 날아갈 때의 속도. 느리게 해서 이동이 눈에 보이게 합니다
 const DEVICE_HOLD_MS = 500;      // 도착한 뒤 장면을 열기 전에 잠깐 멈추는 시간
-const PLANE_MODEL_URL = './assets/plane.glb';   // Meshy에서 만든 비행기
+// 가벼운 비행기 모델 (1.3MB). 처음 모델(plane.glb, Meshy, 46MB)은 삼각형 53만 개에 4K 그림 3장이라 늦게 떴습니다.
+// 지구본 위에서는 아주 작게 보이므로, 삼각형 4만 개와 1024px 그림 1장으로 다시 만들었습니다 (짝 3차 피드백 반영).
+const PLANE_MODEL_URL = './assets/plane_light.glb';
 const PLANE_LENGTH = 0.16;       // 비행기 크기 (가장 긴 변, 지구 반지름이 1)
 const PLANE_MODEL_YAW_DEG = 90;  // 이 모델은 코가 -X를 보고 있어서, 90° 돌려 코가 진행 방향(+Z)을 보게 합니다
 
